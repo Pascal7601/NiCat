@@ -13,6 +13,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.academics.models import Topic
+from apps.document_intake.bitmap import write_png
 from apps.document_intake.models import DocumentSubmission
 from apps.document_intake.storage import private_path
 
@@ -212,16 +213,13 @@ def preview_page(request, document_id, page):
                     return Response({"code": "unsafe_page_dimensions"}, status=409)
                 # Cap rendered pixels to limit memory use on oversized PDF pages.
                 scale = min(1.2, 1300 / width, 1700 / height, (3_000_000 / (width * height)) ** 0.5)
-                bitmap = p.render(scale=scale)
-                image = bitmap.to_pil()
+                bitmap = p.render(scale=scale, rev_byteorder=True)
                 try:
-                    image.thumbnail((1300, 1700))
                     out = io.BytesIO()
-                    image.convert("RGB").save(out, "JPEG", quality=75, optimize=True)
+                    write_png(bitmap, out)
                     encoded = base64.b64encode(out.getvalue()).decode("ascii")
                 finally:
-                    image.close()
-                bitmap.close()
+                    bitmap.close()
             finally:
                 p.close()
         finally:
@@ -229,7 +227,7 @@ def preview_page(request, document_id, page):
     except Exception:
         # PDF renderer failures are opaque to clients; never return raw PDF data.
         return Response({"code": "preview_unavailable"}, status=503)
-    response = Response({"page": page, "image_base64": encoded, "mime": "image/jpeg"})
+    response = Response({"page": page, "image_base64": encoded, "mime": "image/png"})
     response["Cache-Control"] = "no-store"
     response["X-Content-Type-Options"] = "nosniff"
     return response

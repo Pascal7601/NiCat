@@ -8,37 +8,47 @@ from apps.document_intake.ocr import OCRExtractionError, ocr_pdf
 
 
 def make_image_only_pdf(path):
-    """Make a scanned-looking PDF without a text layer using pypdfium2 + Pillow."""
-    from PIL import Image, ImageDraw, ImageFont
+    """Rasterize synthetic text and embed just the bitmap on a new PDF page."""
+    from io import BytesIO
 
-    # Use reportlab for constructing a PDF with image-only contents.
-    from reportlab.pdfgen.canvas import Canvas
+    import pypdfium2 as pdfium
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
-    image = Image.new("RGB", (1240, 1754), "white")
-    draw = ImageDraw.Draw(image)
-    lines = [
-        "CLOUD COMPUTING UNIVERSITY PRACTICE EXAMINATION",
-        "QUESTION ONE: Explain three key benefits of virtualization.",
-        "QUESTION TWO: Compare public and private cloud deployment models.",
-        "QUESTION THREE: Describe access controls and data protection.",
-    ]
-    font = _test_font(ImageFont)
-    for index, line in enumerate(lines):
-        draw.text((60, 80 + index * 100), line, fill="black", font=font)
-    image.save(path.with_suffix(".png"))
-    pdf = Canvas(str(path), pagesize=(620, 877))
-    pdf.drawImage(str(path.with_suffix(".png")), 0, 0, width=620, height=877)
-    pdf.save()
-    return path
-
-
-def _test_font(ImageFont):
-    for name in ("DejaVuSans.ttf", "arial.ttf", "C:/Windows/Fonts/arial.ttf"):
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=620, height=877)
+    font = DictionaryObject({
+        NameObject("/Type"): NameObject("/Font"),
+        NameObject("/Subtype"): NameObject("/Type1"),
+        NameObject("/BaseFont"): NameObject("/Helvetica"),
+    })
+    page[NameObject("/Resources")] = DictionaryObject({
+        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})
+    })
+    content = DecodedStreamObject()
+    content.set_data(
+        b"BT /F1 15 Tf 30 820 Td 50 TL "
+        b"(CLOUD COMPUTING UNIVERSITY PRACTICE EXAMINATION) Tj T* "
+        b"(QUESTION ONE: Explain three key benefits of virtualization.) Tj T* "
+        b"(QUESTION TWO: Compare public and private cloud deployment models.) Tj T* "
+        b"(QUESTION THREE: Describe access controls and data protection.) Tj ET"
+    )
+    page.replace_contents(content)
+    buf = BytesIO()
+    writer.write(buf)
+    with pdfium.PdfDocument(buf.getvalue()) as source, pdfium.PdfDocument.new() as scan:
+        bitmap = source[0].render(scale=2)
         try:
-            return ImageFont.truetype(name, 30)
-        except OSError:
-            continue
-    return ImageFont.load_default(size=30)
+            target = scan.new_page(620, 877)
+            image = pdfium.PdfImage.new(scan)
+            image.set_bitmap(bitmap)
+            image.set_matrix(pdfium.PdfMatrix().scale(620, 877))
+            target.insert_obj(image)
+            target.gen_content()
+            scan.save(str(path))
+        finally:
+            bitmap.close()
+    return path
 
 
 def test_missing_tesseract_fails_closed(tmp_path):

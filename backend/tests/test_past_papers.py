@@ -192,3 +192,42 @@ def test_original_uploader_cannot_extract_ocr_questions(paper_setup):
     owner.save(update_fields=["is_staff"])
     with pytest.raises(PaperConflict, match="uploader"):
         extract_question_drafts(document_id=a["doc"].pk, actor=owner)
+
+
+@pytest.mark.django_db
+def test_staff_preview_returns_bounded_colour_png(paper_setup, tmp_path, settings):
+    import base64
+
+    import png
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject
+
+    settings.NICAT_PAST_PAPERS_ENABLED = True
+    settings.NICAT_DOCUMENT_PRIVATE_ROOT = tmp_path
+    doc = paper_setup["doc"]
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=2600, height=1800)
+    content = DecodedStreamObject()
+    content.set_data(b"1 0 0 rg 0 0 2600 1800 re f")
+    page.replace_contents(content)
+    writer.add_blank_page(width=100, height=100)
+    path = tmp_path / doc.stored_key
+    writer.write(str(path))
+    doc.sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
+    doc.size_bytes = path.stat().st_size
+    doc.save(update_fields=["sha256", "size_bytes"])
+
+    client = APIClient()
+    client.force_authenticate(user=paper_setup["verifier"])
+    url = f"/api/v1/past-papers/{doc.pk}/page/1/"
+    response = client.get(url)
+    assert response.status_code == 200
+    assert response["Cache-Control"] == "no-store"
+    assert response.data["mime"] == "image/png"
+    raw = base64.b64decode(response.data["image_base64"], validate=True)
+    width, height, pixels, _ = png.Reader(bytes=raw).asRGB8()
+    assert (width, height) == (1300, 900)
+    assert list(next(iter(pixels))[:3]) == [255, 0, 0]
+
+    path.write_bytes(b"x" * doc.size_bytes)
+    assert client.get(url).status_code == 409
