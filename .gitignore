@@ -22,3 +22,12 @@ frontend/tsconfig.tsbuildinfo
 backups/
 frontend/playwright-report/
 frontend/test-results/
+
+# Local configuration, uploaded documents and database backups
+.env.*
+!.env.example
+!.env.production.example
+private_document_uploads/
+*.dump
+*.dump.partial
+*.sqlite3-*
