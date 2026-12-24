@@ -1,21 +1,19 @@
 """Sprint 13 negative tests. Run with local NiCat Django/pytest setup."""
-import io
 import pytest
+from apps.academics.models import CurriculumUnit, CurriculumVersion, Programme, Unit, University
+from apps.document_intake.models import DocumentSubmission
+from apps.document_intake.services import IntakeConflict, process_one, review_document
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from rest_framework.test import APIClient
-from django.core.files.uploadedfile import SimpleUploadedFile
-
-from apps.academics.models import Programme, University, Unit, CurriculumVersion, CurriculumUnit
-from apps.document_intake.models import DocumentSubmission
-from apps.document_intake.services import IntakeConflict, review_document, process_one
 
 URL = "/api/v1/document-intake/"
 
 
-@pytest.fixture
-def intake(db, tmp_path):
+@pytest.fixture(name="intake")
+def intake_fixture(db, tmp_path):
     User=get_user_model()
     owner=User.objects.create_user(email='intake-owner@example.test',password='TestingPassword!123')
     outsider=User.objects.create_user(email='intake-other@example.test',password='TestingPassword!123')
@@ -35,7 +33,9 @@ def intake(db, tmp_path):
 
 
 def as_user(user):
-    client=APIClient();client.force_authenticate(user=user);return client
+    client=APIClient()
+    client.force_authenticate(user=user)
+    return client
 
 
 @pytest.mark.django_db
@@ -95,7 +95,6 @@ def test_scan_fail_closed_and_review_requires_two_people(intake,monkeypatch):
             review_document(document_id=pk,actor=rights,action='academic_approve',rationale=reason)
         approved=review_document(document_id=pk,actor=academic,action='academic_approve',rationale=reason)
         assert approved.state==DocumentSubmission.State.APPROVED
-        from apps.questions.models import QuestionRevision
         # Approval does not insert new questions or publish any document file.
         assert approved.events.filter(action='academic_approve').count()==1
         assert not hasattr(approved,'published_url')

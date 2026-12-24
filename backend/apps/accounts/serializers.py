@@ -1,7 +1,9 @@
 from django.conf import settings
 from django.contrib.auth import get_user_model, password_validation
-from apps.staff_workspace.services import workspace_permissions
 from rest_framework import serializers
+
+from apps.staff_workspace.services import workspace_permissions
+
 User = get_user_model()
 
 class RegisterSerializer(serializers.Serializer):

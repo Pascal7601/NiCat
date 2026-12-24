@@ -15,11 +15,19 @@ from rest_framework.response import Response
 from apps.academics.models import Topic
 from apps.document_intake.models import DocumentSubmission
 from apps.document_intake.storage import private_path
-from .models import PaperQuestionDraft, PaperReviewEvent, PaperVariationJob, PaperVariationCandidate
+
+from .models import PaperQuestionDraft, PaperReviewEvent, PaperVariationCandidate, PaperVariationJob
 from .services import (
-    PaperConflict, require_staff, is_eligible_paper, extract_question_drafts,
-    add_manual_question, update_question, review_question, queue_variations,
-    edit_variation, review_variation, authorize_paper_external,
+    PaperConflict,
+    add_manual_question,
+    authorize_paper_external,
+    edit_variation,
+    extract_question_drafts,
+    is_eligible_paper,
+    queue_variations,
+    review_question,
+    review_variation,
+    update_question,
 )
 
 

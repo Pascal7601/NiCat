@@ -1,13 +1,13 @@
 """Sprint 11: owner isolation, rights separation, opt-in and no auto publishing."""
 import pytest
+from apps.academics.models import Unit
+from apps.contributions.models import Contribution
+from apps.contributions.services import ContributionConflict, approve_academic, clear_rights
 from django.contrib.auth import get_user_model
-from django.core.exceptions import PermissionDenied
 from django.contrib.auth.models import Permission
+from django.core.exceptions import PermissionDenied
 from django.test import override_settings
 from rest_framework.test import APIClient
-from apps.academics.models import Unit
-from apps.contributions.models import Contribution, ContributionDecision
-from apps.contributions.services import ContributionConflict, approve_academic, clear_rights
 
 URL = "/api/v1/contributions/"
 BODY = " ".join(["Binary search halves a sorted search interval, compares the midpoint, and updates left and right boundaries."] * 3)
@@ -48,8 +48,10 @@ def test_flag_closed_and_unauthenticated(sample):
 @pytest.mark.django_db
 def test_private_submission_owner_filter_and_withdraw(sample):
     alice, bob, rights, academic, unit = sample
-    owner = APIClient(); owner.force_authenticate(user=alice)
-    other = APIClient(); other.force_authenticate(user=bob)
+    owner = APIClient()
+    owner.force_authenticate(user=alice)
+    other = APIClient()
+    other.force_authenticate(user=bob)
     with override_settings(NICAT_CONTRIBUTIONS_ENABLED=True):
         response = owner.post(URL, data(unit), format="json")
         assert response.status_code == 201, response.data
@@ -66,8 +68,10 @@ def test_private_submission_owner_filter_and_withdraw(sample):
 @pytest.mark.django_db
 def test_duplicate_flag_without_other_student_info(sample):
     alice, bob, rights, academic, unit = sample
-    c1 = APIClient(); c1.force_authenticate(user=alice)
-    c2 = APIClient(); c2.force_authenticate(user=bob)
+    c1 = APIClient()
+    c1.force_authenticate(user=alice)
+    c2 = APIClient()
+    c2.force_authenticate(user=bob)
     with override_settings(NICAT_CONTRIBUTIONS_ENABLED=True):
         assert c1.post(URL, data(unit), format="json").data["possible_duplicate"] is False
         second = c2.post(URL, data(unit), format="json")
@@ -79,7 +83,8 @@ def test_duplicate_flag_without_other_student_info(sample):
 @pytest.mark.django_db
 def test_two_reviewers_and_audit_before_approval(sample):
     alice, bob, rights, academic, unit = sample
-    client = APIClient(); client.force_authenticate(user=alice)
+    client = APIClient()
+    client.force_authenticate(user=alice)
     with override_settings(NICAT_CONTRIBUTIONS_ENABLED=True):
         id = client.post(URL, data(unit), format="json").data["id"]
     entry = Contribution.objects.get(pk=id)
@@ -105,7 +110,8 @@ def test_two_reviewers_and_audit_before_approval(sample):
 @pytest.mark.django_db
 def test_required_rights_declarations_and_daily_limit(sample):
     alice, bob, rights, academic, unit = sample
-    client = APIClient(); client.force_authenticate(user=alice)
+    client = APIClient()
+    client.force_authenticate(user=alice)
     with override_settings(NICAT_CONTRIBUTIONS_ENABLED=True, NICAT_CONTRIBUTION_DAILY_LIMIT=1):
         invalid = data(unit)
         invalid["author_declaration"] = False

@@ -2,13 +2,12 @@
 from decimal import Decimal
 
 import pytest
+from apps.academics.models import Topic, Unit
+from apps.accounts.models import User
+from apps.exams.models import ExamQuestion, ExamTemplate, ExamVersion
+from apps.questions.models import ChoiceOption, Question, QuestionRevision
 from django.core.exceptions import ValidationError
 from rest_framework.test import APIClient
-
-from apps.academics.models import Unit, Topic
-from apps.exams.models import ExamTemplate, ExamVersion, ExamQuestion
-from apps.questions.models import Question, QuestionRevision, ChoiceOption
-from apps.accounts.models import User
 
 
 @pytest.mark.django_db

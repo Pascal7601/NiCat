@@ -2,20 +2,22 @@
 from unittest.mock import patch
 
 import pytest
-from django.contrib.auth.models import Permission
-from django.test import override_settings
-from rest_framework.test import APIClient
-
 from apps.attempts.models import GradeItem
 from apps.resources.models import SourceDocument, SourceReference
 from apps.study_tutor.models import SourceExcerpt, TutorExplanation
 from apps.study_tutor.provider import TutorProviderError
 from apps.study_tutor.services import (
-    approve_excerpt, make_draft, publish_explanation, student_payload, validate_generated,
+    approve_excerpt,
+    make_draft,
+    publish_explanation,
+    validate_generated,
     withdraw_excerpt,
 )
-from .test_reviewer_workflow import reviewed_written_exam
+from django.contrib.auth.models import Permission
+from django.test import override_settings
+from rest_framework.test import APIClient
 
+from .test_reviewer_workflow import reviewed_written_exam_fixture  # noqa: F401 - shared pytest fixture
 
 FAKE_TUTOR = {
     "explanation": "FIFO means the first element added is the first one removed from a queue.",
@@ -24,8 +26,8 @@ FAKE_TUTOR = {
 }
 
 
-@pytest.fixture
-def tutor_setup(reviewed_written_exam):
+@pytest.fixture(name="tutor_setup")
+def tutor_setup_fixture(reviewed_written_exam):
     student_client, reviewer, corrector, outsider, attempt_id, item = reviewed_written_exam
     reviewer.user_permissions.add(Permission.objects.get(codename="approve_tutor_content"))
     topic = item.attempt_question.revision.question.topic
@@ -99,7 +101,8 @@ def test_owner_and_release_settings_block_access(tutor_setup):
     student, reviewer, outsider, attempt_id, item, doc, excerpt, url = tutor_setup
     with override_settings(NICAT_AI_TUTOR_ENABLED=True):
         assert APIClient().get(url).status_code == 401
-        other = APIClient(); other.force_authenticate(user=reviewer)
+        other = APIClient()
+        other.force_authenticate(user=reviewer)
         assert other.get(url).status_code == 404
         assert student.get(f"/api/v1/study-tutor/attempts/{attempt_id}/questions/{unknown_question_id()}/explanation/").status_code == 404
         assert _finish_marking(reviewer, item).status_code == 200
@@ -152,8 +155,8 @@ def test_rights_unknown_cannot_be_approved(tutor_setup):
     student, reviewer, outsider, attempt_id, item, doc, excerpt, url = tutor_setup
     doc.rights_status = SourceDocument.Rights.UNKNOWN
     doc.save(update_fields=["rights_status"])
-    from apps.study_tutor.services import TutorConflict
     from apps.resources.models import SourceReference
+    from apps.study_tutor.services import TutorConflict
     reference = SourceReference.objects.create(document=doc, page_label="13")
     draft = SourceExcerpt.objects.create(reference=reference, topic=excerpt.topic, text=excerpt.text)
     with pytest.raises(TutorConflict):
@@ -164,7 +167,8 @@ def test_rights_unknown_cannot_be_approved(tutor_setup):
 @pytest.mark.django_db
 def test_only_explicit_content_reviewer_can_generate_drafts(tutor_setup):
     student, reviewer, outsider, attempt_id, item, doc, excerpt, url = tutor_setup
-    student_api = APIClient(); student_api.force_authenticate(user=outsider)
+    student_api = APIClient()
+    student_api.force_authenticate(user=outsider)
     draft_url = f"/api/v1/study-tutor/revisions/{item.attempt_question.revision_id}/draft/"
     with override_settings(NICAT_AI_TUTOR_GENERATION_ENABLED=True):
         assert student_api.post(draft_url).status_code == 403

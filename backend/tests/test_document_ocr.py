@@ -4,13 +4,13 @@ import shutil
 from pathlib import Path
 
 import pytest
-
 from apps.document_intake.ocr import OCRExtractionError, ocr_pdf
 
 
 def make_image_only_pdf(path):
     """Make a scanned-looking PDF without a text layer using pypdfium2 + Pillow."""
     from PIL import Image, ImageDraw, ImageFont
+
     # Use reportlab for constructing a PDF with image-only contents.
     from reportlab.pdfgen.canvas import Canvas
 

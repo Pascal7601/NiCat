@@ -1,9 +1,15 @@
+from django.shortcuts import get_object_or_404
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
-from rest_framework.exceptions import NotFound
-from django.shortcuts import get_object_or_404
-from .models import CurriculumVersion, CurriculumUnit, Programme, Topic, Unit
-from .serializers import ProgrammeSerializer, CurriculumUnitSerializer, TopicSerializer, CurriculumVersionSerializer
+
+from .models import CurriculumUnit, CurriculumVersion, Programme, Topic, Unit
+from .serializers import (
+    CurriculumUnitSerializer,
+    CurriculumVersionSerializer,
+    ProgrammeSerializer,
+    TopicSerializer,
+)
+
 
 class ProgrammeList(ListAPIView):
     queryset = Programme.objects.select_related("university").order_by("name")

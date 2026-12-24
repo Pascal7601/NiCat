@@ -1,6 +1,8 @@
 """Source provenance; source documents are not public downloads."""
 from django.db import models
-from apps.academics.models import UUIDModel, Unit
+
+from apps.academics.models import Unit, UUIDModel
+
 
 class SourceDocument(UUIDModel):
     class Rights(models.TextChoices):

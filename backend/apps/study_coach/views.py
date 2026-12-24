@@ -8,9 +8,15 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from .models import TutorFollowUp
 from .services import (
-    CoachConflict, CoachQuotaExceeded, create_followup, daily_limit,
-    remaining_for, require_released_item, revision_recommendations,
-    student_followup_payload, validate_question,
+    CoachConflict,
+    CoachQuotaExceeded,
+    create_followup,
+    daily_limit,
+    remaining_for,
+    require_released_item,
+    revision_recommendations,
+    student_followup_payload,
+    validate_question,
 )
 
 

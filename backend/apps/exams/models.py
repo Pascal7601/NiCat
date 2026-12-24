@@ -2,8 +2,10 @@
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
-from apps.academics.models import UUIDModel, Unit
+
+from apps.academics.models import Unit, UUIDModel
 from apps.questions.models import QuestionRevision
+
 
 class ExamTemplate(UUIDModel):
     unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="exam_templates")

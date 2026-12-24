@@ -1,6 +1,8 @@
 """Disallow editing published version through Django admin."""
 from django.contrib import admin
-from .models import ExamTemplate, ExamVersion, ExamQuestion
+
+from .models import ExamQuestion, ExamTemplate, ExamVersion
+
 
 @admin.register(ExamTemplate)
 class ExamTemplateAdmin(admin.ModelAdmin):

@@ -1,14 +1,15 @@
 """Concurrent submissions need real PostgreSQL row locks, not SQLite semantics."""
 import concurrent.futures
 from decimal import Decimal
+
 import pytest
-from django.db import connection, close_old_connections
-from apps.accounts.models import User
 from apps.academics.models import Topic, Unit
+from apps.accounts.models import User
 from apps.attempts.models import Attempt, Grade, GradingEvent
 from apps.attempts.services import start_attempt, submit_attempt
 from apps.exams.models import ExamQuestion, ExamTemplate, ExamVersion
 from apps.questions.models import ChoiceOption, Question, QuestionRevision
+from django.db import close_old_connections, connection
 
 
 @pytest.mark.django_db(transaction=True)

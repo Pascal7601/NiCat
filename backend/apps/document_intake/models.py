@@ -1,7 +1,9 @@
 """Private original-document intake. Not a public library or AI retrieval index."""
 import uuid
+
 from django.conf import settings
 from django.db import models
+
 from apps.academics.models import Programme, Unit
 
 

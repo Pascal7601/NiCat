@@ -1,4 +1,5 @@
 from django.core.management.base import BaseCommand
+
 from apps.question_generation.models import QuestionGenerationJob
 from apps.question_generation.services import process_job
 

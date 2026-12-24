@@ -1,20 +1,27 @@
 """Sprint 15 contract tests. Run inside NiCat's existing Django pytest environment."""
 import hashlib
 import uuid
+
 import pytest
+from apps.academics.models import Topic
+from apps.document_intake.models import DocumentSubmission
+from apps.past_papers.models import PaperQuestionDraft, PaperVariationCandidate
+from apps.past_papers.services import (
+    PaperConflict,
+    extract_question_drafts,
+    is_eligible_paper,
+    process_variation_job,
+    queue_variations,
+    review_question,
+    review_variation,
+    update_question,
+)
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import override_settings
 from rest_framework.test import APIClient
 
-from apps.academics.models import Topic
-from apps.document_intake.models import DocumentSubmission
-from apps.past_papers.models import PaperQuestionDraft, PaperVariationJob, PaperVariationCandidate
-from apps.past_papers.services import (
-    PaperConflict, is_eligible_paper, extract_question_drafts, update_question,
-    review_question, queue_variations, process_variation_job, review_variation,
-)
-from .test_document_intake import intake
+from .test_document_intake import intake_fixture  # noqa: F401 - shared pytest fixture
 
 
 def grant(user, codename, app="past_papers"):

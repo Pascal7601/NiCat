@@ -1,10 +1,12 @@
 """Stdlib-only regression tests; runnable without Django installed."""
 import sys
-from pathlib import Path
 import unittest
 from decimal import Decimal
+from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from apps.attempts.grading import mark_single_choice, percentage
+
 
 class GradingContractTests(unittest.TestCase):
     def test_correct_choice_awards_all_marks(self):
@@ -15,6 +17,8 @@ class GradingContractTests(unittest.TestCase):
     def test_percentage_rounding(self):
         self.assertEqual(percentage(earned=Decimal("22"), possible=Decimal("30")), Decimal("73.33"))
     def test_invalid_percentages_rejected(self):
-        with self.assertRaises(ValueError): percentage(earned=Decimal("20"), possible=Decimal("10"))
+        with self.assertRaises(ValueError):
+            percentage(earned=Decimal("20"), possible=Decimal("10"))
 
-if __name__ == "__main__": unittest.main()
+if __name__ == "__main__":
+    unittest.main()

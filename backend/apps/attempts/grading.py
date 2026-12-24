@@ -1,5 +1,5 @@
 """Pure deterministic grading functions. Never grade written answers automatically."""
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 
 def mark_single_choice(*, selected_option_id: str | None, correct_option_id: str,

@@ -1,5 +1,6 @@
 from django.contrib import admin
-from .models import DocumentSubmission, DocumentReviewEvent
+
+from .models import DocumentReviewEvent, DocumentSubmission
 
 
 @admin.register(DocumentSubmission)

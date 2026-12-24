@@ -4,6 +4,7 @@ No model here is a public QuestionRevision. Import/publication is deliberately
 outside this Sprint 15 verification boundary.
 """
 import uuid
+
 from django.conf import settings
 from django.db import models
 

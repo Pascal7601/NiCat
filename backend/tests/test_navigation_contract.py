@@ -1,7 +1,7 @@
 """Student navigation must work with real curricular relationships, not hardcoded IDs."""
 import pytest
-from django.core.management import call_command
 from apps.accounts.models import User
+from django.core.management import call_command
 from rest_framework.test import APIClient
 
 

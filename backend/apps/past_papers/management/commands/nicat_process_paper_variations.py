@@ -1,5 +1,6 @@
 """Bounded local worker. Run intentionally, never from public HTTP requests."""
 from django.core.management.base import BaseCommand
+
 from apps.past_papers.models import PaperVariationJob
 from apps.past_papers.services import process_variation_job
 

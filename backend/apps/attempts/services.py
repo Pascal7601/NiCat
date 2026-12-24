@@ -2,13 +2,17 @@
 from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID
+
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
-from django.core.exceptions import ValidationError
-from .models import Attempt, AttemptQuestion, StudentResponse, Grade, GradeItem, GradingEvent
-from .grading import mark_single_choice, percentage
+
 from apps.exams.models import ExamVersion
 from apps.questions.models import QuestionRevision
+
+from .grading import mark_single_choice, percentage
+from .models import Attempt, AttemptQuestion, Grade, GradeItem, GradingEvent, StudentResponse
+
 
 class AttemptConflict(Exception):
     pass

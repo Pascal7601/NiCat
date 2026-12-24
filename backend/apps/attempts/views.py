@@ -1,14 +1,16 @@
 """Student-only REST API: no private snapshots in payloads."""
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+
 from apps.exams.models import ExamVersion
+
 from .models import Attempt, AttemptQuestion, Grade, StudentResponse
 from .serializers import SaveResponseSerializer
-from .services import AttemptConflict, start_attempt, save_response, submit_attempt
-from django.core.exceptions import ValidationError as DjangoValidationError
+from .services import AttemptConflict, save_response, start_attempt, submit_attempt
 
 
 def safe_error(exc):

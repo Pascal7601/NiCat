@@ -1,7 +1,7 @@
+from apps.common.views import health, readiness
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
-from apps.common.views import health, readiness
 
 urlpatterns = [
     path("admin/", admin.site.urls),

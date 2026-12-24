@@ -1,8 +1,6 @@
 """Sprint 9 production guard tests; no database or shared fixtures required."""
-from django.test import override_settings
-
 from apps.beta_guard.checks import nicat_beta_deployment_checks
-
+from django.test import override_settings
 
 SAFE = {
     "NICAT_BETA_ENV": "production",

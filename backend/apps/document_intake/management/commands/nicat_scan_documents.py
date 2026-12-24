@@ -1,5 +1,6 @@
 """Manual/worker-run scanner. No bypass if clamscan or extraction fails."""
 from django.core.management.base import BaseCommand
+
 from apps.document_intake.models import DocumentSubmission
 from apps.document_intake.services import process_one
 

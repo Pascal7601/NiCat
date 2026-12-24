@@ -1,5 +1,6 @@
 """Staff-only generation controls; no student access or public answer leakage."""
 import hashlib
+
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
@@ -10,10 +11,20 @@ from rest_framework.response import Response
 
 from apps.academics.models import Topic
 from apps.document_intake.models import DocumentSubmission
-from .models import QuestionGenerationJob, GeneratedQuestionCandidate
-from .services import (require_staff, valid_source, queue_job, review_candidate,
-                       edit_candidate, import_candidate, authorize_external, pending_uploads, paper_comparison,
-                       GenerationConflict)
+
+from .models import GeneratedQuestionCandidate, QuestionGenerationJob
+from .services import (
+    GenerationConflict,
+    authorize_external,
+    edit_candidate,
+    import_candidate,
+    paper_comparison,
+    pending_uploads,
+    queue_job,
+    require_staff,
+    review_candidate,
+    valid_source,
+)
 
 
 def gate():

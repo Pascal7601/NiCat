@@ -1,5 +1,7 @@
 from django.urls import path
-from . import views, review_views
+
+from . import review_views, views
+
 urlpatterns = [
     path("review/pending/", review_views.review_queue, name="review-pending"),
     path("review/grade-items/<uuid:item_id>/mark/", review_views.first_review, name="review-grade-mark"),

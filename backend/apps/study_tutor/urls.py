@@ -1,4 +1,5 @@
 from django.urls import path
+
 from .views import generate_draft, released_explanation
 
 urlpatterns = [

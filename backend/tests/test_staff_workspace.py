@@ -1,15 +1,14 @@
 """Sprint 12: staff permissions, source-rights auditing and two-person review."""
 import pytest
-from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Permission
-from django.test import override_settings
-from rest_framework.test import APIClient
-
 from apps.academics.models import Topic, Unit
 from apps.contributions.models import Contribution, ContributionDecision
 from apps.resources.models import SourceDocument, SourceReference
 from apps.staff_workspace.models import SourceRightsDecision
 from apps.study_tutor.models import SourceExcerpt
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.test import override_settings
+from rest_framework.test import APIClient
 
 BASE = "/api/v1/staff"
 NOTE = "This is my independently authored revision explanation. " * 5
@@ -30,8 +29,8 @@ def as_user(user):
     return c
 
 
-@pytest.fixture
-def users(db):
+@pytest.fixture(name="users")
+def users_fixture(db):
     User = get_user_model()
     student = User.objects.create_user(email="stf-student@example.test", password="GoodPass123!")
     outsider = User.objects.create_user(email="stf-other@example.test", password="GoodPass123!")

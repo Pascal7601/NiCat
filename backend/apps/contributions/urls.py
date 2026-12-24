@@ -1,5 +1,6 @@
 from django.urls import path
-from .views import contributions, contribution_detail, contribution_withdraw, units
+
+from .views import contribution_detail, contribution_withdraw, contributions, units
 
 urlpatterns = [
     path("contributions/units/", units, name="contribution-units"),

@@ -4,6 +4,7 @@ Only the submitted answer, the frozen question prompt, and its frozen rubric
 are transmitted. No user identity, access token, email, or grading history.
 """
 import json
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 
@@ -45,8 +46,6 @@ Return brief constructive feedback suitable for a reviewer to edit.
 Your score is a NON-FINAL proposal. A human reviewer makes the actual decision.
 """
 
-
-from decimal import Decimal, InvalidOperation
 
 
 def mock_generate_marking(

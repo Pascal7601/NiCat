@@ -3,8 +3,10 @@
 Archive placement is *evidence*; it is not a current 2026 official curriculum.
 """
 import uuid
+
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+
 
 class UUIDModel(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

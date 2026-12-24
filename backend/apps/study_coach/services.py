@@ -15,8 +15,12 @@ from django.utils import timezone
 from apps.attempts.models import Attempt, AttemptQuestion, GradeItem
 from apps.study_tutor.models import SourceExcerpt, TutorExplanation
 from apps.study_tutor.services import (
-    _eligible, fingerprint, require_academic_reviewer, student_payload,
+    _eligible,
+    fingerprint,
+    require_academic_reviewer,
+    student_payload,
 )
+
 from .models import TutorDailyBudget, TutorFollowUp
 
 

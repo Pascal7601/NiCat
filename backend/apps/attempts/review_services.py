@@ -10,7 +10,6 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from django.utils import timezone
 from .grading import percentage
 from .models import Attempt, Grade, GradeItem, GradingEvent
 

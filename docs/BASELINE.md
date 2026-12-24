@@ -6,6 +6,8 @@ Use main at `04d95392bff73ec5fd7afec381eb16b66b64b82a` as the historical compari
 
 Comparison on 24 December 2026 found 161 byte-identical files and 195 differing only in line endings. No shared source file differed otherwise. The local snapshot also contained 210 compiled Python files, three local configuration files, a SQLite database, coverage data and a patch. Git alone contained two CI workflows, the frontend lockfile, the frontend API contract, a text reference and three runtime uploads. Keep the lockfile and CI. Never share a working-directory ZIP.
 
+See [backend setup and recovery checks](BACKEND_BASELINE.md) for the PostgreSQL drill.
+
 ## Working agreement
 
 Use main for integration. Start one small branch per issue, for example `chore/NIC-1-baseline-recovery` or `fix/issue-42-short-description`. Reference the GitHub issue and any existing Linear ID in the PR. Record tests, review permissions and migrations, document rollback and merge after review. Close only after verifying the acceptance criteria.

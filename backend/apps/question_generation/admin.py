@@ -1,7 +1,12 @@
 """Auditable, read-only fallback; daily workflow belongs in /staff/generate."""
 from django.contrib import admin
-from .models import (QuestionGenerationJob, GeneratedQuestionCandidate,
-                     QuestionGenerationEvent, ExternalSourceAuthorization)
+
+from .models import (
+    ExternalSourceAuthorization,
+    GeneratedQuestionCandidate,
+    QuestionGenerationEvent,
+    QuestionGenerationJob,
+)
 
 
 class ReadOnlyAdmin(admin.ModelAdmin):

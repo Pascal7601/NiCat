@@ -1,8 +1,10 @@
 """Public-facing exam catalogue without answer keys or unpublished versions."""
 from uuid import UUID
+
 from rest_framework import generics, serializers
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
+
 from .models import ExamVersion
 
 

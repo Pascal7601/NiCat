@@ -4,7 +4,6 @@ No answer keys, rubrics, private exam attempts, or unpublished revisions are
 serialized. The existing Tutor generation service remains authoritative.
 """
 from django.conf import settings
-from django.core.exceptions import PermissionDenied
 from django.db.models import Count, F, Q
 from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
@@ -15,6 +14,7 @@ from apps.academics.models import CurriculumUnit, Programme, Topic, Unit
 from apps.questions.models import QuestionRevision
 from apps.resources.models import SourceDocument
 from apps.study_tutor.models import SourceExcerpt, TutorExplanation
+
 from .services import require_staff
 
 

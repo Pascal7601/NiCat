@@ -1,4 +1,5 @@
 from decimal import Decimal
+
 import pytest
 from apps.attempts.grading import mark_single_choice, percentage
 

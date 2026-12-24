@@ -4,7 +4,6 @@ from decimal import Decimal
 from rest_framework import serializers
 
 
-
 class FirstReviewSerializer(serializers.Serializer):
     marks_awarded = serializers.DecimalField(
         max_digits=6,
