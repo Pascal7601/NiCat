@@ -6,9 +6,21 @@ NiCat helps MMU BBIT students prepare for exams using reviewed questions. Django
 
 ## Current scope
 
-One independent reviewer can publish an eligible question to the bank. Students currently open published exams. Direct practice from the bank and immediate feedback are scheduled for M2 and M3. This is a development pilot.
+One independent reviewer can publish an eligible question to the bank. Students can launch untimed practice from the bank or take published timed exams. This is a development pilot.
 
-## Development setup
+## Local startup with Docker Compose
+
+Start Docker Desktop with Linux containers or Docker Engine with Compose v2. From the checkout root, run:
+
+```bash
+docker compose up --build
+```
+
+Open [localhost:3000](http://localhost:3000) and register. Keep this terminal open. Compose starts PostgreSQL, applies migrations, loads the historical unit catalogue and runs Django, Next.js, ClamAV and the upload worker. The scanner may need several minutes on first start. No host Python, Node, PostgreSQL or AI key is needed.
+
+For background startup use `docker compose up --build -d`. Check `docker compose ps -a`. The migration service should exit with code 0. To stop, use `docker compose down` and keep the volumes. For staff access, optional sample questions and troubleshooting see the [local Compose guide](docs/LOCAL_COMPOSE.md).
+
+## Alternative development setup without app containers
 
 1. Follow the [backend setup and PostgreSQL restore guide](docs/BACKEND_BASELINE.md). Use the committed migrations. For development keep the local database running, select config.settings.local and run the commands below from the repository root in the configured shell.
 2. Use a private upload directory outside the checkout. Consult the backend guide for worker settings, ClamAV and OCR. Keep credentials and real academic materials out of Git.

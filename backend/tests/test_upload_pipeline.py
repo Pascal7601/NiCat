@@ -9,8 +9,8 @@ from apps.question_generation.models import GeneratedQuestionCandidate, Question
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 
+from .synthetic_documents import make_image_only_pdf, make_text_pdf
 from .test_document_intake import URL, as_user, intake_fixture  # noqa: F401
-from .test_document_ocr import make_image_only_pdf, make_text_pdf
 
 LIVE_SCAN = os.getenv("NICAT_TEST_CLAMD") == "1"
 TEXT = b"Describe the three main benefits of cloud computing for university research teams. " * 3

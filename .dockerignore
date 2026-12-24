@@ -29,3 +29,11 @@ playwright-report/
 private_document_uploads/
 **/*.dump.partial
 **/*.sqlite3-*
+**/.coverage
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/.npmrc
+**/test-results
+**/playwright-report

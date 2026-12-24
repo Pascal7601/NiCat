@@ -2,7 +2,7 @@
 install:
 	python -m pip install -r requirements-dev.txt
 db:
-	docker compose up -d db
+	docker compose -f compose.yaml -f compose.db.yaml up -d db
 run:
 	cd backend && python manage.py runserver
 check:

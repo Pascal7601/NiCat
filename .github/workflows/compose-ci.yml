@@ -1,0 +1,66 @@
+name: NiCat local stack
+on:
+  pull_request:
+    paths:
+      - 'compose*.yaml'
+      - 'Dockerfile'
+      - 'frontend/Dockerfile'
+      - 'backend/tests/compose_smoke.py'
+      - '.github/workflows/compose-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fresh-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      COMPOSE_PROJECT_NAME: nicat-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      PYTHONPATH: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Start from empty volumes
+        run: |
+          docker compose config --quiet
+          docker compose -f compose.yaml -f compose.db.yaml config --quiet
+          docker compose up --build -d --wait --wait-timeout 600
+          docker compose ps -a
+      - name: Check onboarding, practice, uploads and recovery
+        run: |
+          python -m pip install httpx 'pypdf>=7.2,<8' 'pypdfium2>=4,<6'
+          export DJANGO_SUPERUSER_PASSWORD=$(openssl rand -hex 24)
+          export NICAT_SMOKE_PASSWORD=$(openssl rand -hex 24)
+          docker compose exec -T -e DJANGO_SUPERUSER_PASSWORD backend python manage.py createsuperuser --noinput --email reviewer@example.test
+          for run in 1 2; do
+            docker compose exec -T backend python manage.py seed_local_practice --reviewer-email reviewer@example.test
+          done
+          python -m tests.compose_smoke start
+          docker compose stop scanner
+          python -m tests.compose_smoke outage
+          docker compose down
+          docker compose up -d --wait --wait-timeout 600
+          python -m tests.compose_smoke recover
+          docker compose exec -T backend python manage.py shell -c '
+          from apps.document_intake.models import DocumentSubmission
+          from apps.document_intake.storage import private_path
+          from apps.question_generation.models import QuestionGenerationJob, GeneratedQuestionCandidate
+          assert DocumentSubmission.objects.count() == 3
+          assert all(private_path(d.stored_key).is_file() for d in DocumentSubmission.objects.all())
+          assert QuestionGenerationJob.objects.count() == 3
+          assert GeneratedQuestionCandidate.objects.filter(state="draft").count() == 15
+          '
+      - name: Diagnose failures
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 50 migrate scanner worker backend frontend
+      - name: Remove disposable CI volumes
+        if: always()
+        run: docker compose down --volumes
