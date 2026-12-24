@@ -51,7 +51,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 set -a; source .env; set +a
-docker compose up -d db
+docker compose -f compose.yaml -f compose.db.yaml up -d db
 bash scripts/bootstrap-migrations.sh  # inspect ALL generated migrations; not verified here
 bash scripts/verify-backend.sh
 cd backend
