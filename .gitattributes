@@ -1,0 +1,11 @@
+.env export-ignore
+.env.* export-ignore
+.env.example -export-ignore
+.env.production.example -export-ignore
+private_document_uploads export-ignore
+backups export-ignore
+*.dump export-ignore
+*.dump.partial export-ignore
+*.sqlite3* export-ignore
+*.pyc export-ignore
+.coverage export-ignore

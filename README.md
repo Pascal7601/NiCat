@@ -1,4 +1,6 @@
 # NiCat — Backend + Next.js Frontend v0.4
+[Current roadmap, baseline and recovery](docs/BASELINE.md) · [GitHub issues](https://github.com/Pascal7601/NiCat/issues)
+
 
 **NiCat** is an independent Kenyan university examination-preparation platform, beginning with BBIT at Multimedia University of Kenya. **Development starter, not a production system.** Django REST Framework serves a Next.js-compatible, JWT-authenticated API. Django admin still uses Django session authentication. Architecture: modular monolith with eight domain apps and PostgreSQL as the required test/production database.
 

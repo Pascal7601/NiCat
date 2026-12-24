@@ -25,3 +25,7 @@ playwright-report/
 *.dump
 *.pyc
 .DS_Store
+**/private_document_uploads
+private_document_uploads/
+**/*.dump.partial
+**/*.sqlite3-*
