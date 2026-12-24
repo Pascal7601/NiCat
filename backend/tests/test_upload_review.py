@@ -10,7 +10,7 @@ from apps.question_generation.services import process_job
 from apps.questions.models import QuestionRevision
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 
 from .test_document_intake import URL, as_user, intake_fixture  # noqa: F401
 
@@ -133,6 +133,19 @@ def test_unsafe_upload_never_calls_ai(flow, scan):
     provider.assert_not_called()
 
 
+def test_scanner_outage_retries_original_only(flow):
+    student, _, _, scanner, provider = flow
+    scanner.side_effect = ["error", "clean"]
+    assert upload(flow).status_code == 201
+    call_command("nicat_process_uploads", once=True)
+    assert student.get(URL).data["items"][0]["scan_state"] == "error"
+    assert upload(flow).status_code == 400
+    call_command("nicat_process_uploads", once=True)
+    assert DocumentSubmission.objects.count() == 1
+    provider.assert_called_once()
+    assert GeneratedQuestionCandidate.objects.count() == 1
+
+
 def test_legacy_upload_and_provider_change_do_not_send_text(flow, settings):
     student, reviewer, data, _, provider = flow
     assert upload(flow, ai_consent_provider="openai").status_code == 400
@@ -175,15 +188,24 @@ def test_withdrawal_during_ai_discards_output(flow):
     assert not GeneratedQuestionCandidate.objects.exists()
 
 
-def test_retry_and_transactional_publication(flow, monkeypatch):
+def test_retry_and_transactional_publication(flow, monkeypatch, capsys):
     _, reviewer, _, _, provider = flow
     upload(flow)
     provider.side_effect = GenerationProviderError("Test error")
     call_command("nicat_process_uploads", once=True)
     job = QuestionGenerationJob.objects.get()
     assert job.state == "failed"
+    output = capsys.readouterr()
+    assert f"job={job.pk} document={job.document_id} failed" in output.out
+    assert f"--retry {job.pk}" in output.err
+    assert flow[0].get(URL).data["items"][0]["question_status"] == "failed"
+    assert not GeneratedQuestionCandidate.objects.exists()
     provider.side_effect = None
     call_command("nicat_process_uploads", retry=str(job.pk))
+    with pytest.raises(CommandError):
+        call_command("nicat_process_uploads", retry=str(job.pk))
+    call_command("nicat_process_uploads", once=True)
+    assert provider.call_count == 2
     draft = GeneratedQuestionCandidate.objects.get()
     monkeypatch.setattr(QuestionRevision, "save", Mock(side_effect=RuntimeError("Simulated database error")))
     with pytest.raises(RuntimeError):

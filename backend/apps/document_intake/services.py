@@ -10,6 +10,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -77,10 +78,12 @@ def submit_document(*, student, file, validated):
         provider = validated.get("ai_consent_provider", "")
         duplicates = DocumentSubmission.objects.filter(sha256=sha)
         if provider:
-            # Old, withdrawn and failed uploads must not prevent a fresh submission.
+            # Scanner outages are temporary. The worker retries these uploads automatically.
             duplicate = duplicates.filter(
                 student=student, unit=unit, ai_consent_provider=provider,
-                state__in=["pending_scan", "questions"],
+            ).filter(
+                Q(state__in=["pending_scan", "questions"])
+                | Q(state="processing_error", scan_state__in=["error", "processing"]),
             ).exclude(question_generation_jobs__state__in=["failed", "blocked"]).exists()
             if duplicate:
                 raise IntakeConflict("You already uploaded this file for this unit. Check your uploads below.")

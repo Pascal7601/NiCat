@@ -19,6 +19,12 @@ class Command(BaseCommand):
         parser.add_argument("--once", action="store_true", help="Run one batch, then exit.")
         parser.add_argument("--retry", type=UUID, help="Retry a failed generation job by ID.")
 
+    def run_job(self, pk, document_id):
+        result = process_job(pk)
+        self.stdout.write(f"Questions job={pk} document={document_id} {result}")
+        if result == "failed":
+            self.stderr.write(f"After resolving the failure, run nicat_process_uploads --retry {pk}")
+
     def handle(self, *args, **options):
         if not settings.NICAT_DOCUMENT_INTAKE_ENABLED or not upload_provider():
             raise CommandError("Enable document intake and configure question generation first.")
@@ -30,7 +36,8 @@ class Command(BaseCommand):
             )
             if not changed:
                 raise CommandError("No failed or blocked upload job with that ID.")
-            self.stdout.write(f"{pk} {process_job(pk)}")
+            document_id = QuestionGenerationJob.objects.values_list("document_id", flat=True).get(pk=pk)
+            self.run_job(pk, document_id)
             return
 
         self.stdout.write("Watching for uploads. Press Ctrl+C to stop.")
@@ -40,15 +47,17 @@ class Command(BaseCommand):
             pending = DocumentSubmission.objects.filter(
                 state__in=["pending_scan", "processing_error"], scan_state__in=["pending", "error"]
             ).exclude(ai_consent_provider="").order_by("updated_at")
-            for pk in list(pending.values_list("pk", flat=True)[:5]):
+            for pk, file_type in list(pending.values_list("pk", "file_type")[:5]):
                 result = process_one(pk)
-                self.stdout.write(f"Scan {pk} {result}")
+                self.stdout.write(f"Scan document={pk} {result}")
+                if result == "extraction_error" and file_type == "pdf":
+                    self.stderr.write(f"Check OCR, then dry-run nicat_retry_document_extraction {pk}")
                 if result == "scanner_error":
                     self.stderr.write("Check ClamAV. The upload will be retried.")
                     break
             queued = jobs.filter(state="queued").order_by("created_at")
-            for pk in list(queued.values_list("pk", flat=True)[:5]):
-                self.stdout.write(f"Questions {pk} {process_job(pk)}")
+            for pk, document_id in list(queued.values_list("pk", "document_id")[:5]):
+                self.run_job(pk, document_id)
             if options["once"]:
                 return
             sleep(5)

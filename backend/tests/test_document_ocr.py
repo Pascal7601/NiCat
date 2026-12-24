@@ -7,11 +7,9 @@ import pytest
 from apps.document_intake.ocr import OCRExtractionError, ocr_pdf
 
 
-def make_image_only_pdf(path):
-    """Rasterize synthetic text and embed just the bitmap on a new PDF page."""
+def make_text_pdf():
     from io import BytesIO
 
-    import pypdfium2 as pdfium
     from pypdf import PdfWriter
     from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
@@ -36,7 +34,14 @@ def make_image_only_pdf(path):
     page.replace_contents(content)
     buf = BytesIO()
     writer.write(buf)
-    with pdfium.PdfDocument(buf.getvalue()) as source, pdfium.PdfDocument.new() as scan:
+    return buf.getvalue()
+
+
+def make_image_only_pdf(path):
+    """Rasterize synthetic text and embed just the bitmap on a new PDF page."""
+    import pypdfium2 as pdfium
+
+    with pdfium.PdfDocument(make_text_pdf()) as source, pdfium.PdfDocument.new() as scan:
         bitmap = source[0].render(scale=2)
         try:
             target = scan.new_page(620, 877)

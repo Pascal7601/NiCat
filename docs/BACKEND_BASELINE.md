@@ -66,6 +66,20 @@ export NICAT_QUESTION_AI_REMOTE_ENABLED=false
 
 Start ClamAV with current signatures on localhost port 3310. For scanned PDFs install Tesseract with English data and set `NICAT_DOCUMENT_OCR_ENABLED=true`. Run migrations, then `python backend/manage.py runserver` in one shell and `python backend/manage.py nicat_process_uploads --once` in the other. Omit `--once` for continuous processing. Mock drafts cannot be published. Use synthetic files for smoke tests.
 
+### Recover an upload
+
+Match the student's upload reference to `document=` in worker output. A generation job has its own `job=` ID. Use the same database, private storage and environment as the worker.
+
+- **Scanner error** — Check `NICAT_CLAMAV_HOST` and `NICAT_CLAMAV_PORT` from the worker. The continuous worker retries after service returns. With a one-shot worker, run another batch. A blocked file stays rejected.
+- **PDF extraction error** — Check the original is readable and the worker has Tesseract, the configured language pack and OCR enabled. Run `python backend/manage.py nicat_retry_document_extraction DOCUMENT_UUID` to check eligibility. Repeat with `--confirm` to verify the file hash and scan again, then run the upload worker to generate drafts.
+- **Failed generation** — Resolve the provider or content issue, then run `python backend/manage.py nicat_process_uploads --retry JOB_UUID`. Check the student history for one set of drafts awaiting review. Respect consent and withdrawal if processing is blocked.
+
+Run `pytest -q backend/tests/test_upload_pipeline.py backend/tests/test_upload_review.py` on a disposable test database. The pipeline tests use synthetic files, a local mock provider and a simulated clean scan by default. Install Tesseract with English data to include OCR. To exercise the scanner socket, point the tests at an isolated test clamd with the following additional local signature in a .ndb file and set `NICAT_TEST_CLAMD=1`. Never replace production signatures with this test marker.
+
+```text
+NiCatSyntheticMarker:0:*:4e6943617453796e7468657469634d61726b6572
+```
+
 ## First baseline run
 
 Ruff reported 176 findings. Automatic import cleanup removed fixture registrations, causing 24 setup errors. Explicitly named shared fixtures preserve pytest discovery. Run the full suite after import changes. The source and rollback process is in [BASELINE.md](BASELINE.md). No migration is required for this cleanup.

@@ -184,3 +184,9 @@ NICAT_QUESTION_AI_REMOTE_ENABLED = (
 )
 
 NICAT_PAST_PAPERS_ENABLED = os.environ.get("NICAT_PAST_PAPERS_ENABLED", "false").lower() in ("1", "true", "yes")
+
+NICAT_CLAMAV_HOST = os.environ.get("NICAT_CLAMAV_HOST", "127.0.0.1")
+NICAT_CLAMAV_PORT = int(os.environ.get("NICAT_CLAMAV_PORT", "3310"))
+NICAT_DOCUMENT_OCR_ENABLED = os.getenv("NICAT_DOCUMENT_OCR_ENABLED", "false").lower() in {"1", "true", "yes"}
+NICAT_TESSERACT_CMD = os.getenv("NICAT_TESSERACT_CMD", "tesseract")
+NICAT_OCR_LANGUAGE = os.getenv("NICAT_OCR_LANGUAGE", "eng")
