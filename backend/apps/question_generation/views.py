@@ -24,6 +24,7 @@ from .services import (
     queue_job,
     require_staff,
     review_candidate,
+    review_version,
     valid_source,
 )
 
@@ -56,13 +57,18 @@ def inbox(request, page=1):
     items = []
     # When the last card on a page is decided, return the preceding page.
     batch = Paginator(drafts, 20).get_page(page)
+    by_unit = {}
+    for topic in Topic.objects.filter(unit_id__in={c.job.document.unit_id for c in batch}).select_related("parent"):
+        label = f"{topic.parent.title} / {topic.title}" if topic.parent_id else topic.title
+        by_unit.setdefault(topic.unit_id, []).append({"id": str(topic.pk), "title": label})
     for c in batch:
         doc = c.job.document
         items.append({
             **serialize_candidate(c), "document": doc.title, "unit": doc.unit.title if doc.unit_id else "",
             "owner": doc.author_or_owner, "permission": doc.rights_evidence,
             "material": doc.get_document_type_display(), "provider": c.job.provider,
-            "paper": paper_comparison(c),
+            "paper": paper_comparison(c), "topics": by_unit.get(doc.unit_id, []),
+            "rights_basis": doc.get_rights_basis_display(), "review_version": review_version(c),
         })
     issues = QuestionGenerationJob.objects.filter(
         document__state=DocumentSubmission.State.QUESTIONS, state__in=["failed", "blocked"],
@@ -113,6 +119,9 @@ class JobSerializer(serializers.Serializer):
 
 
 class ActionSerializer(serializers.Serializer):
+    topic_id = serializers.UUIDField(required=False)
+    review_confirmed = serializers.BooleanField(required=False, default=False)
+    review_version = serializers.CharField(required=False, max_length=64)
     action = serializers.ChoiceField(choices=['approve','reject','import'])
     confirmed_excerpt = serializers.CharField(required=False, min_length=15, max_length=650)
     note = serializers.CharField(required=False, max_length=2500, allow_blank=True)
@@ -235,6 +244,9 @@ def candidate_action(request, candidate_id):
             return Response({'bank_revision_id':str(result.pk),'status':'published'})
         result=review_candidate(candidate_id=candidate_id,actor=request.user,
                                 action=action, note=ser.validated_data.get("note", ""),
+                                topic_id=ser.validated_data.get("topic_id"),
+                                review_confirmed=ser.validated_data["review_confirmed"],
+                                version=ser.validated_data.get("review_version", ""),
                                 confirmed_excerpt=ser.validated_data.get("confirmed_excerpt", ""))
     except GeneratedQuestionCandidate.DoesNotExist:
         return Response({'code':'not_found'},status=404)
