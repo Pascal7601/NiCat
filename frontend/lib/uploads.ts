@@ -22,8 +22,8 @@ const labels: Record<string, string> = {
   review: 'Questions awaiting review',
   published: 'Approved questions added to the bank',
   declined: 'No questions approved',
-  failed: 'Could not prepare questions. Contact staff.',
-  blocked: 'Question processing stopped',
+  failed: 'Could not prepare questions. Ask staff to retry using your upload reference.',
+  blocked: 'Processing stopped. Ask staff to check your upload reference.',
   needs_mapping: 'Earlier submission awaiting unit assignment',
   pending_review: 'Earlier submission awaiting review',
   rights_hold: 'Rights clarification required',
@@ -35,10 +35,10 @@ const labels: Record<string, string> = {
 
 export function statusLabel(item: DocumentItem) {
   if (item.state === 'processing_error' && item.extraction_state === 'error') {
-    return 'Could not read the text. Try a clearer copy or paste the text.';
+    return 'Could not read the text. Upload a clearer copy or paste at least 100 characters of text.';
   }
   if (item.state === 'processing_error' && item.scan_state === 'error')
-    return 'Waiting for the scanner to retry';
+    return 'The scanner will retry automatically. No need to upload again.';
   if (item.state === 'rejected' && item.scan_state === 'blocked') return 'File blocked during scanning';
   if (item.state === 'pending_scan' && item.scan_state === 'processing') return 'Scanning file';
   if (item.state === 'questions' && item.question_status)

@@ -711,6 +711,10 @@ export default function DocumentContributePage() {
                         >
                           {statusLabel(d)}
                         </span>
+                        {(['failed', 'blocked'].includes(d.question_status ?? '') ||
+                          d.state === 'processing_error') && (
+                          <small style={{ overflowWrap: 'anywhere' }}>Upload reference {d.id}</small>
+                        )}
                         {d.question_counts && <span className={styles.scanText}>{progress(d)}</span>}
                         {d.possible_duplicate && (
                           <span className={styles.duplicateText}>
