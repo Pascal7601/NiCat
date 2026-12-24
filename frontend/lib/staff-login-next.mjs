@@ -1,6 +1,6 @@
 // Accept only application paths. Never send a post-login redirect to another origin.
 const destinations = new Set([
-  '/dashboard', '/exams', '/results', '/review', '/revision', '/contribute', '/contribute/documents',
+  '/dashboard', '/practice', '/exams', '/results', '/review', '/revision', '/contribute', '/contribute/documents',
   '/staff', '/staff/sources', '/staff/questions', '/staff/review-questions', '/staff/documents',
   '/staff/tutor', '/staff/contributions', '/staff/followups', '/staff/generate', '/staff/past-papers',
 ]);

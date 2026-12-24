@@ -7,7 +7,7 @@ test('use the correct home page for each role and preserve valid deep links', ()
   assert.equal(staffReturnPath('', '/review'), '/review');
   assert.equal(staffReturnPath(''), '/dashboard');
   const id = 'a02a9fdf-9c93-4a46-b414-a209edeeaa30';
-  for (const path of ['/contribute/documents', '/revision', '/review', '/staff/review-questions',
+  for (const path of ['/practice', '/contribute/documents', '/revision', '/review', '/staff/review-questions',
     '/exams/' + id, '/attempts/' + id, '/results/' + id]) {
     assert.equal(staffReturnPath('?next=' + encodeURIComponent(path), '/staff'), path);
   }

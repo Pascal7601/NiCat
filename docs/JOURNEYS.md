@@ -92,3 +92,16 @@ Only the latest published revision of an active question can enter practice. It 
 Until there is an explicit sharing policy, linking a question to any exam reserves the entire question for exams, including draft exams. Practice also excludes copies of exam prompts after case and whitespace normalization. A unit populated only by exam questions can therefore have zero practice questions. Review and publish separate bank questions to populate it.
 
 Run `DJANGO_SETTINGS_MODULE=config.settings.test pytest -q backend/tests/test_practice_bank.py backend/tests/test_upload_review.py backend/tests/test_practice_sessions.py` with disposable PostgreSQL. The tests cover selection, withdrawal, answer privacy, empty pools, changed availability and resume.
+
+## Student practice launcher (#13)
+
+Open **Practice** from the student menu or **Untimed practice** from the dashboard. Signing in from `/practice` returns to the launcher. Select a unit, choose all topics or one topic, then type a question count or adjust it with the minus and plus buttons. The default is 10, capped by the available questions and the server limit.
+
+**Start practice** opens the existing untimed attempt screen. After saving an answer, leave the page and choose **Resume practice** on the launcher. This opens the most recent unfinished practice session in the last 50 attempts. **My results** lists other recent attempts, including timed exams. Practice requires an authenticated account and a populated bank.
+
+If the catalogue is unavailable, saved sessions remain accessible through history. When availability changes during a start request, the launcher refreshes the counts and waits for a new selection or confirmation. After an uncertain network response, check the refreshed history before starting again.
+
+### Verification
+
+- From `frontend`, run `npm run test:e2e -- practice-launcher.spec.ts` with Playwright Chromium installed. These browser tests simulate an unavailable catalogue, a changed pool and an interrupted start.
+- For a full local check, point Next.js at disposable Django and PostgreSQL services. Create a student and reviewed practice MCQs with explanations across two topics outside any exam. Sign in through `/practice`, select three questions from one topic and confirm the returned questions match. Save a choice and reopen the same attempt at mobile width. Verify the choice is still selected and there is no countdown.
