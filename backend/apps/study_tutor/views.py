@@ -50,8 +50,7 @@ def released_explanation(request, attempt_id, question_id):
     attempt = get_object_or_404(Attempt.objects.select_related("exam_version"), pk=attempt_id, student=request.user)
     item = get_object_or_404(AttemptQuestion.objects.select_related("revision__question__topic"),
                              pk=question_id, attempt=attempt)
-    if (attempt.state != Attempt.State.GRADED_FINAL
-            or not attempt.exam_version.show_explanations_after_submit
+    if (not attempt.explanations_released
             or not hasattr(attempt, "grade")
             or not attempt.grade.finalized_at
             or GradeItem.objects.filter(grade=attempt.grade, status=GradeItem.Status.PENDING).exists()):

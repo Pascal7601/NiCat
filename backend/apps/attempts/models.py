@@ -6,18 +6,48 @@ from apps.exams.models import ExamVersion
 
 
 class Attempt(UUIDModel):
+    class Mode(models.TextChoices):
+        EXAM = "exam", "Timed exam"
+        PRACTICE = "practice", "Untimed practice"
+
     class State(models.TextChoices):
         IN_PROGRESS = "in_progress", "In progress"
         GRADING_PENDING = "grading_pending", "Grading pending"
         GRADED_FINAL = "graded_final", "Graded final"
         EXPIRED = "expired", "Expired"
     student = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="attempts")
-    exam_version = models.ForeignKey(ExamVersion, on_delete=models.PROTECT)
+    mode = models.CharField(max_length=10, choices=Mode.choices, default=Mode.EXAM)
+    exam_version = models.ForeignKey(ExamVersion, on_delete=models.PROTECT, null=True, blank=True)
+    practice_unit = models.ForeignKey("academics.Unit", on_delete=models.PROTECT, null=True, blank=True)
     state = models.CharField(max_length=20, choices=State.choices, default=State.IN_PROGRESS)
     started_at = models.DateTimeField()
-    deadline_at = models.DateTimeField()
+    deadline_at = models.DateTimeField(null=True, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def title(self):
+        if self.mode == self.Mode.PRACTICE:
+            return f"Practice · {self.practice_unit.title}"
+        return self.exam_version.template.title
+
+    @property
+    def explanations_released(self):
+        return self.state == self.State.GRADED_FINAL and (
+            self.mode == self.Mode.PRACTICE or self.exam_version.show_explanations_after_submit
+        )
+
     class Meta:
+        constraints = [
+            models.CheckConstraint(
+                name="attempt_mode_matches_source_and_deadline",
+                condition=(
+                    models.Q(mode="exam", exam_version__isnull=False, deadline_at__isnull=False,
+                             practice_unit__isnull=True)
+                    | models.Q(mode="practice", practice_unit__isnull=False, deadline_at__isnull=True,
+                               exam_version__isnull=True)
+                ),
+            ),
+        ]
         indexes = [models.Index(fields=["student", "started_at"])]
 
 class AttemptQuestion(UUIDModel):

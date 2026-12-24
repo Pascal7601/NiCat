@@ -88,10 +88,11 @@ export interface AttemptQuestion {
     response: StudentAnswer | null;
 }
 export interface Attempt {
+    mode: "exam" | "practice";
     id: UUID;
     status: AttemptStatus;
     started_at: ISODate;
-    deadline_at: ISODate;
+    deadline_at: ISODate | null;
     submitted_at: ISODate | null;
     questions: AttemptQuestion[];
 }
@@ -118,6 +119,7 @@ export interface GradeResult {
     items: GradeResultItem[];
 }
 export interface AttemptHistory {
+    mode: "exam" | "practice";
     id: UUID;
     status: AttemptStatus;
     started_at: ISODate;

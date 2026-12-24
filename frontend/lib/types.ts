@@ -69,11 +69,12 @@ export interface Question {
     response: SavedResponse | null;
 }
 export interface Attempt {
+    mode: "exam" | "practice";
     id: UUID;
     exam_title?: string;
     status: AttemptStatus;
     started_at: string;
-    deadline_at: string;
+    deadline_at: string | null;
     submitted_at: string | null;
     questions: Question[];
 }
@@ -102,11 +103,12 @@ export interface GradeResult {
 }
 
 export interface AttemptHistory {
+    mode: "exam" | "practice";
     id: UUID;
     exam_title?: string;
     status: AttemptStatus;
     started_at: string;
-    deadline_at?: string;
+    deadline_at?: string | null;
     submitted_at?: string | null;
 }
 

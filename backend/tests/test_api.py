@@ -13,12 +13,12 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 
-@pytest.fixture
-def users(db):
+@pytest.fixture(name="users")
+def users_fixture(db):
     return User.objects.create_user("student1@example.test", "StrongExamplePassword!1"), User.objects.create_user("student2@example.test", "StrongExamplePassword!2"), User.objects.create_superuser("reviewer@example.test", "StrongExamplePassword!3")
 
-@pytest.fixture
-def sample_exam(users, db):
+@pytest.fixture(name="sample_exam")
+def sample_exam_fixture(users, db):
     uni = University.objects.create(name="Pilot University (test fixture)")
     prog = Programme.objects.create(university=uni, name="BBIT")
     curriculum = CurriculumVersion.objects.create(programme=prog, label="archival-test")

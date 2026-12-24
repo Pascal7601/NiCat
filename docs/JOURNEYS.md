@@ -64,3 +64,17 @@ Choose the question's topic within its unit. A single available topic is presele
 Upload approvals now require `topic_id`, `review_confirmed: true` and the current inbox item's `review_version` in the candidate action request. Deploy the API and review page together. Refresh an older open tab before approving. If the draft or its permission details changed, inspect the new version before confirming again. Existing manual generation jobs keep their previous approval process.
 
 The regression test `test_one_upload_publishes_each_answer_under_its_own_topic` submits one synthetic upload and verifies two bank revisions under Queues and Stacks, including the correct options, explanations and approval events.
+
+## Timed exams and untimed practice (#11)
+
+Attempt detail and history return `mode` and the existing display field `exam_title`. A timed exam has mode `exam`, an exam version and a required deadline. The exam start endpoint always starts a timed exam. An untimed session has mode `practice`, a unit and a null deadline. The database rejects mixed records.
+
+The internal `start_practice(student=..., unit=..., revisions=...)` service accepts an ordered set of distinct published single-choice questions selected by trusted server code. It freezes the prompt, options, marks, topic, answer and explanation. The student cannot supply revision IDs to a public start route. Bank eligibility and selection belong to #12 and the student launcher to #13.
+
+Both modes use the existing owner-only detail, save, submit, result and history routes. The active attempt page shows a timer only for exams. Practice releases frozen explanations on final submission. Exams retain their own release policy. An expired exam still accepts submission of previously saved answers.
+
+### Migration and verification
+
+Back up the database before deployment. Apply `python backend/manage.py migrate` before serving the updated application. Migration `attempts.0003_practice_sessions` classifies existing records as exams without changing their IDs or deadlines. Before any practice data exists, reverse with `python backend/manage.py migrate attempts 0002`. Once practice exists, preserve the expanded schema and roll forward. The old schema requires exam versions and deadlines on every row.
+
+Run `DJANGO_SETTINGS_MODULE=config.settings.test pytest -q backend/tests/test_practice_sessions.py backend/tests/test_api.py` against disposable PostgreSQL. The migration test inserts an exam under the previous schema, migrates forward and checks the same owner, version, start time and deadline. The lifecycle tests simulate later bank changes and verify frozen grading after resume.
