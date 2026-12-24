@@ -28,6 +28,8 @@ type Draft = {
 type Inbox = {
   items: Draft[];
   total: number;
+  page: number;
+  pages: number;
   scanning: number;
   preparing: number;
   recent: { id: string; prompt: string; state: string; job__document__title: string }[];
@@ -76,11 +78,11 @@ export default function ReviewQuestions() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  async function refresh() {
+  async function refresh(page = 1) {
     setBusy(true);
     setError('');
     try {
-      setQueue(await clientRequest<Inbox>(root + 'inbox/'));
+      setQueue(await clientRequest<Inbox>(root + (page === 1 ? 'inbox/' : `inbox/page/${page}/`)));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load the review queue.');
     } finally {
@@ -122,7 +124,7 @@ export default function ReviewQuestions() {
             ? 'Question rejected.'
             : 'Changes saved. Check the updated question before approval.',
       );
-      await refresh();
+      await refresh(queue?.page);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save your decision.');
     } finally {
@@ -144,7 +146,7 @@ export default function ReviewQuestions() {
                 ? 'Review queue unavailable'
                 : 'Loading questions…'}
           </strong>
-          <button className="button ghost" disabled={busy || !!editing} onClick={() => void refresh()}>
+          <button className="button ghost" disabled={busy || !!editing} onClick={() => void refresh(queue?.page)}>
             Refresh
           </button>
         </div>
@@ -186,10 +188,24 @@ export default function ReviewQuestions() {
             {queue.preparing} in AI preparation. Drafts will appear here when ready.
           </p>
         )}
-        {queue && queue.total > queue.items.length && (
-          <p className="muted">
-            Showing the first {queue.items.length}. More drafts appear as you review.
-          </p>
+        {queue && queue.pages > 1 && (
+          <nav className={styles.heading} aria-label="Review queue">
+            <button
+              className="button ghost"
+              disabled={busy || !!editing || queue.page === 1}
+              onClick={() => void refresh(queue.page - 1)}
+            >
+              Previous
+            </button>
+            <span aria-live="polite">Page {queue.page} of {queue.pages}</span>
+            <button
+              className="button ghost"
+              disabled={busy || !!editing || queue.page === queue.pages}
+              onClick={() => void refresh(queue.page + 1)}
+            >
+              Next
+            </button>
+          </nav>
         )}
         {queue?.total === 0 && !queue.scanning && !queue.preparing && (
           <section className="card">

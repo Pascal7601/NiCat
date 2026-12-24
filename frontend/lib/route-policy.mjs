@@ -153,7 +153,7 @@ ALLOWED.POST.push(
 
 // Sprint 14 — only these staff-authenticated JSON API paths.
 ALLOWED.GET.push(
-    /^\/question-generation\/inbox\/$/,
+    /^\/question-generation\/inbox\/(?:page\/[1-9]\d{0,8}\/)?$/,
     /^\/question-generation\/sources\/$/,
     /^\/question-generation\/jobs\/$/,
     new RegExp(`^/question-generation/jobs/${U}/$`),

@@ -3,6 +3,7 @@ import hashlib
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
@@ -44,7 +45,7 @@ def staff_reader(user):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
-def inbox(request):
+def inbox(request, page=1):
     off = gate()
     if off is not None:
         return off
@@ -53,7 +54,9 @@ def inbox(request):
     require_staff(request.user, "question_generation.review_question_candidate")
     drafts = pending_uploads(request.user).select_related("job__document__unit")
     items = []
-    for c in drafts[:20]:
+    # When the last card on a page is decided, return the preceding page.
+    batch = Paginator(drafts, 20).get_page(page)
+    for c in batch:
         doc = c.job.document
         items.append({
             **serialize_candidate(c), "document": doc.title, "unit": doc.unit.title if doc.unit_id else "",
@@ -74,7 +77,8 @@ def inbox(request):
         reviewed_by=request.user, job__document__in=uploads,
         job__document__state=DocumentSubmission.State.QUESTIONS, state__in=["imported", "rejected"],
     ).order_by("-reviewed_at").values("id", "prompt", "state", "job__document__title")[:8]
-    return Response({"items": items, "total": drafts.count(), "issues": list(issues),
+    return Response({"items": items, "total": batch.paginator.count, "issues": list(issues),
+                     "page": batch.number, "pages": batch.paginator.num_pages,
                      "scanning": scanning, "preparing": preparing, "recent": list(recent),
                      "failed_uploads": list(failed_uploads)})
 

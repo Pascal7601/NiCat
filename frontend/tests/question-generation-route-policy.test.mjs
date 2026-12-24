@@ -17,3 +17,12 @@ test('unknown routes and methods remain rejected',()=>{
   assert.equal(permitted('POST',`/question-generation/jobs/${U}/`),false);
   assert.equal(permitted('GET','/question-generation/private-file/'),false);
 });
+
+test('only positive page numbers are allowed for review queue reads', () => {
+  const root = '/question-generation/inbox/page/';
+  assert.equal(permitted('GET', root + '2/'), true);
+  assert.equal(permitted('POST', root + '2/'), false);
+  for (const page of ['0', '-1', '1.5', '2/private', 'all', '1234567890']) {
+    assert.equal(permitted('GET', root + page + '/'), false);
+  }
+});

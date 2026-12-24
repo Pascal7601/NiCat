@@ -44,3 +44,13 @@ DJANGO_SETTINGS_MODULE=config.settings.test pytest -q backend/tests/test_{upload
 Proceed to M1. Hold off on inviting beta students until live upload processing and recovery (#8), usable practice (#12–#17), pilot coverage (#24) and release checks (#25–#26) pass. No live AI calls, live malware scan, production files or production database were used. The OpenAPI gaps in #29 remain open.
 
 Budget 13–20 hours for M1 including 1–2 hours for #32. M2–M6 retain 70–103 hours combined. That leaves 83–123 engineering hours, about 9–16 weeks at 8–10 hours per week. Revisit the estimate after live processing tests. Content preparation, external service availability and participant scheduling are separate.
+
+## Student upload review (#9)
+
+Open `/staff/review-questions` as an independent staff member with `question_generation.review_question_candidate`. The dashboard count and queue cover the same pending student drafts. Old generation bookmarks redirect here. Explicit archive links preserve earlier manual jobs and their separate permissions.
+
+- Use Previous and Next to browse 20 drafts at a time. Finish or cancel an edit before changing pages. After the last decision on a page the queue falls back to the last remaining page.
+- Save corrections, check the amended draft, then approve to publish in one transaction. Rejecting removes the draft without creating a bank entry. Mock drafts can only be rejected.
+- Refresh if another reviewer has decided a draft or the student withdrew the source. The API checks permissions, reviewer independence, job completion and source state on each action.
+
+Run `DJANGO_SETTINGS_MODULE=config.settings.test pytest -q backend/tests/test_upload_review.py` against a disposable database. Check the 21-draft case, withdrawn and self-submitted uploads, and the edit, approval, import and rejection events. The frontend route tests run with `npm run test:contract` in `frontend`.
