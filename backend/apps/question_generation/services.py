@@ -1,18 +1,23 @@
 """The sole authoritative boundary for generation, review and safe bank import."""
 import hashlib
+import re
 from decimal import Decimal
+from difflib import SequenceMatcher
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
 
-from apps.academics.models import Topic
+from apps.academics.models import Topic, Unit
 from apps.document_intake.models import DocumentSubmission
-from apps.questions.models import ChoiceOption, Question, QuestionRevision
+from apps.document_intake.services import _mapping_exists, upload_provider
+from apps.past_papers.extraction import QUESTION_HEADER
+from apps.questions.models import ChoiceOption, Question, QuestionRevision, RubricCriterion
+from apps.resources.models import SourceDocument, SourceReference
 from .models import (ExternalSourceAuthorization, QuestionGenerationJob,
                      GeneratedQuestionCandidate, QuestionGenerationEvent)
 from .provider import generate_questions, GenerationProviderError
-from .validation import validate_candidate, fingerprint
+from .validation import validate_candidate, fingerprint, normalize
 
 
 class GenerationConflict(Exception):
@@ -26,6 +31,14 @@ def require_staff(user, perm):
 
 def text_hash(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def pending_uploads(user):
+    return GeneratedQuestionCandidate.objects.filter(
+        state=GeneratedQuestionCandidate.State.DRAFT,
+        job__state=QuestionGenerationJob.State.COMPLETE,
+        job__document__state=DocumentSubmission.State.QUESTIONS,
+    ).exclude(job__document__student=user).order_by("job__created_at", "position")
 
 
 def valid_source(doc):
@@ -49,15 +62,46 @@ def valid_source(doc):
     )
 
 
+def queue_upload(doc):
+    """Called inside the successful scan transaction, with the document locked."""
+    unit = Unit.objects.select_for_update().get(pk=doc.unit_id)
+    topics = list(unit.topics.filter(parent=None)[:2])
+    if len(topics) == 1:
+        topic = topics[0]
+    else:
+        topic, _ = Topic.objects.get_or_create(unit=unit, parent=None, title="General revision")
+    paper = doc.document_type == doc.DocumentType.AUTHORIZED_PAPER
+    return QuestionGenerationJob.objects.create(
+        document=doc, topic=topic, requested_by_id=doc.student_id,
+        provider=doc.ai_consent_provider, prompt_version="upload-v1",
+        model_name=settings.NICAT_AI_MODEL if doc.ai_consent_provider != "mock" else "mock",
+        source_sha256=doc.sha256, extracted_sha256=text_hash(doc.extracted_text),
+        kind="mixed", difficulty="mixed", count=40 if paper else 5,
+    )
+
+
 def check_source(job):
     doc = job.document
-    if not valid_source(doc):
+    if doc.ai_consent_provider:
+        if not (
+            settings.NICAT_DOCUMENT_INTAKE_ENABLED
+            and doc.state == doc.State.QUESTIONS
+            and doc.scan_state == doc.ScanState.CLEAN
+            and doc.extraction_state == doc.ExtractionState.DONE
+            and doc.permit_question_generation and doc.extracted_text.strip()
+            and job.requested_by_id == doc.student_id
+            and job.provider == doc.ai_consent_provider == upload_provider()
+            and doc.unit_id and _mapping_exists(doc.programme_id, doc.unit_id)
+            and not doc.possible_duplicate
+        ):
+            raise GenerationConflict("This upload is no longer available for AI questions")
+    elif not valid_source(doc):
         raise GenerationConflict('Document is not currently approved for question drafting')
     if doc.sha256 != job.source_sha256 or text_hash(doc.extracted_text) != job.extracted_sha256:
         raise GenerationConflict('Source changed since job creation')
     if job.topic.unit_id != doc.unit_id:
         raise GenerationConflict('Question topic no longer matches the document unit')
-    if job.provider != 'mock':
+    if not doc.ai_consent_provider and job.provider != 'mock':
         if not getattr(settings, 'NICAT_QUESTION_AI_REMOTE_ENABLED', False):
             raise GenerationConflict('Remote AI disabled')
         auth = ExternalSourceAuthorization.objects.filter(
@@ -108,11 +152,111 @@ def queue_job(*, document_id, topic_id, count, kind, difficulty, actor):
     job = QuestionGenerationJob.objects.create(
         document=doc, topic=topic, count=count, kind=kind, difficulty=difficulty,
         requested_by=actor, provider=provider,
-        model_name=getattr(settings, 'NICAT_QUESTION_AI_MODEL', '') if provider != 'mock' else 'mock',
+        model_name=getattr(settings, 'NICAT_AI_MODEL', '') if provider != 'mock' else 'mock',
         source_sha256=doc.sha256, extracted_sha256=text_hash(doc.extracted_text),
     )
     check_source(job)  # Revalidate individual approval for remote processing.
     return job
+
+
+def _source_text(job):
+    text = job.document.extracted_text
+    return text if job.document.ai_consent_provider else text[:6500]
+
+
+def _paper_sections(text):
+    """Keep numbered questions together. Limit each response to five questions."""
+    start = 0
+    words = re.compile(r"(?im)^[ \t]*question[ \t]+(?:one|two|three|four|five|six|seven|eight|nine|ten)\b")
+    headers = sorted({match.start() for pattern in (QUESTION_HEADER, words) for match in pattern.finditer(text)})
+    while start < len(text):
+        end = min(start + 12000, len(text))
+        boundaries = [i for i in headers if start <= i < end]
+        if len(boundaries) > 5:
+            end = boundaries[5]
+        elif end < len(text) and boundaries and boundaries[-1] > start:
+            end = boundaries[-1]
+        yield text[start:end]
+        start = end
+
+
+def _drafts(job, text):
+    mode = "practice"
+    if job.document.ai_consent_provider:
+        mode = "paper" if job.document.document_type == DocumentSubmission.DocumentType.AUTHORIZED_PAPER else "notes"
+    sections = _paper_sections(text) if mode == "paper" else [text]
+    results, seen = [], set()
+    for index, section in enumerate(sections):
+        if len(results) >= job.count or index >= 20:
+            break
+        if index:
+            # A withdrawal must stop subsequent requests as well as publication.
+            job.document.refresh_from_db()
+            check_source(job)
+        limit = min(5, job.count - len(results))
+        items = generate_questions(
+            source_text=section, count=limit, kind=job.kind, difficulty=job.difficulty,
+            topic=job.topic.title, provider=job.provider, model_name=job.model_name, mode=mode,
+        )
+        if not isinstance(items, list) or len(items) > limit or not all(isinstance(x, dict) for x in items):
+            raise GenerationProviderError("Invalid provider response")
+        for item in items:
+            key = fingerprint(str(item.get("prompt", "")))
+            if key not in seen:
+                seen.add(key)
+                results.append(item)
+    return results
+
+
+def _validate(job, data):
+    text = _source_text(job)
+    problems = validate_candidate(data, text)
+    if job.document.document_type == DocumentSubmission.DocumentType.AUTHORIZED_PAPER:
+        if normalize(str(data.get("prompt", ""))) not in normalize(text):
+            problems.append("question_not_in_paper")
+    return problems
+
+
+PAPER_FLAGS = {"source_quote_not_found", "question_not_in_paper"}
+
+
+def paper_comparison(candidate):
+    """Suggest actual paper text for a reviewer. A suggestion never approves a draft."""
+    doc = candidate.job.document
+    if not (PAPER_FLAGS.intersection(candidate.validation_errors)
+            and doc.ai_consent_provider and doc.document_type == doc.DocumentType.AUTHORIZED_PAPER
+            and doc.state == doc.State.QUESTIONS and doc.scan_state == doc.ScanState.CLEAN
+            and doc.extraction_state == doc.ExtractionState.DONE and doc.permit_question_generation
+            and doc.sha256 == candidate.job.source_sha256
+            and text_hash(doc.extracted_text) == candidate.job.extracted_sha256):
+        return None
+
+    # Anchor on consecutive words in the whole paper, including later pages.
+    words = doc.extracted_text.split()
+    stem = candidate.prompt.split()
+
+    def tokens(parts):
+        return [word.casefold().strip(".,:;!?()") for word in parts]
+
+    anchor = SequenceMatcher(None, tokens(stem), tokens(words)).find_longest_match()
+    if not anchor.size:
+        return {"context": "", "excerpt": ""}
+    start = max(0, anchor.b - anchor.a)
+    end = start + len(stem)
+    excerpt = " ".join(words[start:end])
+    before = " ".join(words[max(0, start - 12):start])[-160:]
+    after = " ".join(words[end:end + 12])[:160]
+    context = " ".join((before, excerpt[:1600], after)).strip()
+
+    # A small spelling or punctuation difference may be confirmed by a human.
+    # Changed quantities, operators and negations require an edit instead.
+    prompt = normalize(candidate.prompt)
+    source = normalize(excerpt)
+    protected = r"\d+(?:[.,]\d+)*|[+−*/=<>%^-]|\b(?:no|not|except|never|without|least|most)\b"
+    close = (15 <= len(excerpt) <= 650 and len(prompt) <= 650
+             and re.findall(protected, prompt) == re.findall(protected, source)
+             and SequenceMatcher(None, prompt, source, autojunk=False).ratio() >= 0.90)
+    return {"context": context, "excerpt": excerpt if close else ""}
 
 
 def process_job(job_id):
@@ -125,8 +269,8 @@ def process_job(job_id):
             return 'skipped'
         job = QuestionGenerationJob.objects.select_related('document','topic').get(pk=job_id)
         try:
-            doc = check_source(job)
-            context = doc.extracted_text[:6500]
+            check_source(job)
+            context = _source_text(job)
         except GenerationConflict:
             job.state = QuestionGenerationJob.State.BLOCKED
             job.failure_code = 'source_not_eligible'
@@ -134,10 +278,15 @@ def process_job(job_id):
             job.save(update_fields=['state','failure_code','finished_at'])
             return 'blocked'
     try:
-        results = generate_questions(source_text=context, count=job.count,
-                                     kind=job.kind, difficulty=job.difficulty, topic=job.topic.title)
-        if not isinstance(results, list) or not results or len(results) > job.count:
-            raise GenerationProviderError('Invalid provider response')
+        results = _drafts(job, context)
+        if not results:
+            QuestionGenerationJob.objects.filter(pk=job_id).update(
+                state=job.State.FAILED, failure_code="no_questions", finished_at=timezone.now())
+            return "failed"
+    except GenerationConflict:
+        QuestionGenerationJob.objects.filter(pk=job_id).update(
+            state=job.State.BLOCKED, failure_code="source_revoked_during_generation", finished_at=timezone.now())
+        return "blocked"
     except GenerationProviderError:
         QuestionGenerationJob.objects.filter(pk=job_id, state=QuestionGenerationJob.State.RUNNING).update(
             state=QuestionGenerationJob.State.FAILED, failure_code='provider_error', finished_at=timezone.now())
@@ -145,7 +294,7 @@ def process_job(job_id):
     with transaction.atomic():
         job = QuestionGenerationJob.objects.select_for_update().select_related('document','topic').get(pk=job_id)
         try:
-            doc = check_source(job)
+            check_source(job)
         except GenerationConflict:
             job.state = QuestionGenerationJob.State.BLOCKED
             job.failure_code = 'source_revoked_during_generation'
@@ -153,20 +302,20 @@ def process_job(job_id):
             job.save(update_fields=['state','failure_code','finished_at'])
             return 'blocked'
         for i, raw in enumerate(results[:job.count], start=1):
-            if not isinstance(raw, dict):
-                continue
             data = {key:raw.get(key) for key in ('kind','prompt','options','correct_index','explanation','rubric','evidence_quote')}
-            problems = validate_candidate(data, doc.extracted_text[:6500])
+            problems = _validate(job, data)
+            options = data.get("options")
+            rubric = data.get("rubric")
             if job.provider == 'mock':
                 problems.append('mock_test_data')
             # Only fields of expected type enter database; no model-supplied review state or IDs.
             GeneratedQuestionCandidate.objects.create(
                 job=job, position=i, kind=data['kind'] if data['kind'] in ('mcq','short','essay') else 'mcq',
                 prompt=str(data.get('prompt') or '')[:1600],
-                options=data.get('options') if isinstance(data.get('options'),list) else [],
-                correct_index=data.get('correct_index') if type(data.get('correct_index')) is int and data['correct_index']>=0 else None,
+                options=options if isinstance(options, list) and all(isinstance(s, str) for s in options) else [],
+                correct_index=data.get('correct_index') if type(data.get('correct_index')) is int and data['correct_index'] in range(4) else None,
                 explanation=str(data.get('explanation') or '')[:4000],
-                rubric=data.get('rubric') if isinstance(data.get('rubric'),list) else [],
+                rubric=rubric if isinstance(rubric, list) and all(isinstance(x, dict) for x in rubric) else [],
                 evidence_quote=str(data.get('evidence_quote') or '')[:650],
                 validation_errors=sorted(set(problems)),
                 prompt_sha256=fingerprint(str(data.get('prompt') or '')),
@@ -188,14 +337,14 @@ def edit_candidate(*, candidate_id, actor, values, note):
     check_source(candidate.job)
     if candidate.job.requested_by_id == actor.pk or candidate.job.document.student_id == actor.pk:
         raise GenerationConflict('Independent reviewer required')
-    if len((note or '').strip()) < 25:
+    if not candidate.job.document.ai_consent_provider and len((note or '').strip()) < 25:
         raise GenerationConflict('Provide an academic correction rationale (25+ characters)')
     for key in ('prompt','kind','options','correct_index','explanation','rubric','evidence_quote'):
         if key in values:
             setattr(candidate,key,values[key])
-    candidate.validation_errors = validate_candidate(values | {
+    candidate.validation_errors = _validate(candidate.job, {
         key:getattr(candidate,key) for key in ('prompt','kind','options','correct_index','explanation','rubric','evidence_quote')
-    }, candidate.job.document.extracted_text[:6500])
+    })
     candidate.prompt_sha256 = fingerprint(candidate.prompt)
     candidate.save()
     QuestionGenerationEvent.objects.create(candidate=candidate,actor=actor,action='edited',note=note.strip())
@@ -203,23 +352,36 @@ def edit_candidate(*, candidate_id, actor, values, note):
 
 
 @transaction.atomic
-def review_candidate(*, candidate_id, actor, action, note):
+def review_candidate(*, candidate_id, actor, action, note, confirmed_excerpt=""):
     require_staff(actor, 'question_generation.review_question_candidate')
     candidate = GeneratedQuestionCandidate.objects.select_for_update().select_related('job__document','job__topic').get(pk=candidate_id)
     if candidate.state != candidate.State.DRAFT:
         raise GenerationConflict('Candidate was already reviewed')
     if candidate.job.requested_by_id == actor.pk or candidate.job.document.student_id == actor.pk:
         raise GenerationConflict('An independent reviewer must decide')
-    if len((note or '').strip()) < 25:
+    if not candidate.job.document.ai_consent_provider and len((note or '').strip()) < 25:
         raise GenerationConflict('Explain your academic decision (25+ characters)')
     if action == 'approve':
         check_source(candidate.job)
         if candidate.job.provider == 'mock' or 'mock_test_data' in candidate.validation_errors:
             raise GenerationConflict('Mock-generated candidates are never publishable')
-        fresh = validate_candidate({key:getattr(candidate,key) for key in (
-            'prompt','kind','options','correct_index','explanation','rubric','evidence_quote')}, candidate.job.document.extracted_text[:6500])
-        if fresh:
-            raise GenerationConflict('Candidate failed validation: ' + ', '.join(fresh))
+        values = {key: getattr(candidate, key) for key in (
+            "prompt", "kind", "options", "correct_index", "explanation", "rubric", "evidence_quote")}
+        problems = set(candidate.validation_errors) | set(_validate(candidate.job, values))
+        if confirmed_excerpt:
+            comparison = paper_comparison(candidate)
+            if not comparison or confirmed_excerpt != comparison["excerpt"]:
+                raise GenerationConflict("Paper text changed or did not match. Refresh and check again.")
+            # Save the real excerpt for the source reference, never the AI's unmatched quote.
+            values["evidence_quote"] = confirmed_excerpt
+            problems = (problems - PAPER_FLAGS) | set(validate_candidate(values, _source_text(candidate.job)))
+        if problems:
+            raise GenerationConflict("Candidate failed validation: " + ", ".join(sorted(problems)))
+        if confirmed_excerpt:
+            candidate.evidence_quote = confirmed_excerpt
+            candidate.validation_errors = []
+            candidate.save(update_fields=["evidence_quote", "validation_errors"])
+            note = "Reviewer confirmed the draft against the extracted paper. " + note
         # Check literal duplicates in the live question bank as well as approved candidates.
         if QuestionRevision.objects.filter(prompt__iexact=candidate.prompt).exists():
             raise GenerationConflict('Question prompt already exists in the question bank')
@@ -237,15 +399,14 @@ def review_candidate(*, candidate_id, actor, action, note):
     candidate.review_note = note.strip()
     candidate.save(update_fields=['state','reviewed_at','reviewed_by','review_note'])
     QuestionGenerationEvent.objects.create(candidate=candidate,actor=actor,action=action,note=note.strip())
+    if action == "approve" and candidate.job.document.ai_consent_provider:
+        # Review and publication commit together, or leave the draft unchanged.
+        _publish(candidate, actor)
     return candidate
 
 
 def import_candidate(*, candidate_id, actor):
-    """Only reviewed REAL MCQs are safely imported to a published revision.
-
-    Written rubric mapping requires reconciling the current RubricCriterion model.
-    Do not guess fields or create ungradeable written questions.
-    """
+    """Existing manual jobs retain their original import permissions."""
     require_staff(actor, 'question_generation.import_question_candidate')
     require_staff(actor, 'questions.add_question')
     require_staff(actor, 'questions.add_questionrevision')
@@ -267,24 +428,50 @@ def import_candidate(*, candidate_id, actor):
             raise GenerationConflict('Invalid candidate data')
         if QuestionRevision.objects.filter(prompt__iexact=candidate.prompt).exists():
             raise GenerationConflict('Question prompt already exists in the question bank')
-        # Never mislabel AI-generated material as staff-original content.
-        ai_values = [value for value,label in QuestionRevision.Provenance.choices
-                     if 'ai' in str(value).lower() or 'generat' in str(value).lower()]
-        if not ai_values:
-            raise GenerationConflict('Add an explicit AI-generated provenance to QuestionRevision before importing')
-        question = Question.objects.create(topic=job.topic)
-        revision = QuestionRevision.objects.create(
-            question=question, number=1, kind=QuestionRevision.Kind.SINGLE_CHOICE,
-            provenance=ai_values[0], prompt=candidate.prompt, max_marks=Decimal('1.00'),
+        return _publish(candidate, actor)
+
+
+def _publish(candidate, actor):
+    """Called only after the locked candidate has passed review and validation."""
+    doc = candidate.job.document
+    mcq = candidate.kind == "mcq"
+    criteria = [] if mcq else [
+        (row["criterion"], Decimal(str(row["marks"])).quantize(Decimal("0.01")))
+        for row in candidate.rubric
+    ]
+    reference = None
+    provenance = QuestionRevision.Provenance.AI_DRAFT
+    if doc.document_type == doc.DocumentType.AUTHORIZED_PAPER:
+        # The same reviewer confirms republication permission on the question card.
+        provenance = QuestionRevision.Provenance.PAST_PAPER
+        source, _ = SourceDocument.objects.get_or_create(
+            unit_id=doc.unit_id, source_kind=SourceDocument.Kind.PAST_EXAM,
+            notes=f"Private upload {doc.pk}",
+            defaults={"title": doc.title, "rights_status": SourceDocument.Rights.ALLOWED},
         )
-        for i, option in enumerate(candidate.options, start=1):
-            ChoiceOption.objects.create(revision=revision, text=option, position=i, is_correct=(i-1)==candidate.correct_index)
-        revision.status = QuestionRevision.Status.PUBLISHED
-        revision.reviewed_by = actor
-        revision.save()
-        candidate.state = candidate.State.IMPORTED
-        candidate.bank_revision = revision
-        candidate.save(update_fields=['state','bank_revision'])
-        QuestionGenerationEvent.objects.create(candidate=candidate,actor=actor,action='imported',
-                                               note='Source-grounded real candidate imported as published revision')
-        return revision
+        if source.rights_status != SourceDocument.Rights.ALLOWED:
+            raise GenerationConflict("Publication permission for this paper is unavailable")
+        reference = SourceReference.objects.create(
+            document=source, section_label=f"Extracted question {candidate.position}",
+            excerpt_fingerprint=fingerprint(candidate.evidence_quote),
+        )
+    revision = QuestionRevision.objects.create(
+        question=Question.objects.create(topic=candidate.job.topic), number=1,
+        kind=QuestionRevision.Kind.SINGLE_CHOICE if mcq else QuestionRevision.Kind.WRITTEN,
+        provenance=provenance, source_reference=reference,
+        prompt=candidate.prompt, explanation=candidate.explanation,
+        max_marks=Decimal("1.00") if mcq else sum(points for _, points in criteria),
+    )
+    for i, option in enumerate(candidate.options):
+        ChoiceOption.objects.create(revision=revision, text=option, position=i+1, is_correct=i == candidate.correct_index)
+    for i, (description, marks) in enumerate(criteria, 1):
+        RubricCriterion.objects.create(revision=revision, position=i, description=description, max_marks=marks)
+    revision.status = QuestionRevision.Status.PUBLISHED
+    revision.reviewed_by = actor
+    revision.save()
+    candidate.state = candidate.State.IMPORTED
+    candidate.bank_revision = revision
+    candidate.save(update_fields=["state", "bank_revision"])
+    QuestionGenerationEvent.objects.create(candidate=candidate, actor=actor, action="imported",
+                                           note="Published in the question bank after review")
+    return revision

@@ -8,6 +8,7 @@ from apps.academics.models import Programme, Unit
 class DocumentSubmission(models.Model):
     class State(models.TextChoices):
         PENDING_SCAN = "pending_scan", "Waiting for security scanning"
+        QUESTIONS = "questions", "Preparing or reviewing questions"
         NEEDS_MAPPING = "needs_mapping", "Unit verification needed"
         PENDING_REVIEW = "pending_review", "Rights and academic review"
         RIGHTS_HOLD = "rights_hold", "Rights clarification required"
@@ -55,6 +56,8 @@ class DocumentSubmission(models.Model):
     rights_basis = models.CharField(max_length=24, choices=RightsBasis.choices)
     rights_evidence = models.CharField(max_length=1000, blank=True)
     author_or_owner = models.CharField(max_length=180)
+    # Empty on earlier uploads. Permission for local use never implies external consent.
+    ai_consent_provider = models.CharField(max_length=16, blank=True, default="")
     permit_question_generation = models.BooleanField(default=False)
     permit_resource_display = models.BooleanField(default=False)
     permit_tutor_use = models.BooleanField(default=False)

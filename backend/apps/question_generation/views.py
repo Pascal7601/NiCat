@@ -12,7 +12,7 @@ from apps.academics.models import Topic
 from apps.document_intake.models import DocumentSubmission
 from .models import QuestionGenerationJob, GeneratedQuestionCandidate
 from .services import (require_staff, valid_source, queue_job, review_candidate,
-                       edit_candidate, import_candidate, authorize_external,
+                       edit_candidate, import_candidate, authorize_external, pending_uploads, paper_comparison,
                        GenerationConflict)
 
 
@@ -29,6 +29,43 @@ def staff_reader(user):
             user.has_perm('question_generation.review_question_candidate') or
             user.has_perm('question_generation.import_question_candidate')):
         raise PermissionDenied('Question-generation reviewer permission required')
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def inbox(request):
+    off = gate()
+    if off is not None:
+        return off
+    if not settings.NICAT_DOCUMENT_INTAKE_ENABLED:
+        return Response({"code": "disabled"}, status=404)
+    require_staff(request.user, "question_generation.review_question_candidate")
+    drafts = pending_uploads(request.user).select_related("job__document__unit")
+    items = []
+    for c in drafts[:20]:
+        doc = c.job.document
+        items.append({
+            **serialize_candidate(c), "document": doc.title, "unit": doc.unit.title if doc.unit_id else "",
+            "owner": doc.author_or_owner, "permission": doc.rights_evidence,
+            "material": doc.get_document_type_display(), "provider": c.job.provider,
+            "paper": paper_comparison(c),
+        })
+    issues = QuestionGenerationJob.objects.filter(
+        document__state=DocumentSubmission.State.QUESTIONS, state__in=["failed", "blocked"],
+    ).exclude(document__student=request.user).values("id", "document__title", "failure_code")[:10]
+    uploads = DocumentSubmission.objects.exclude(ai_consent_provider="").exclude(student=request.user)
+    scanning = uploads.filter(state=DocumentSubmission.State.PENDING_SCAN).count()
+    failed_uploads = uploads.filter(state=DocumentSubmission.State.PROCESSING_ERROR).values(
+        "id", "title", "scan_state", "extraction_state")[:10]
+    preparing = QuestionGenerationJob.objects.filter(document__in=uploads,
+        document__state=DocumentSubmission.State.QUESTIONS, state__in=["queued", "running"]).count()
+    recent = GeneratedQuestionCandidate.objects.filter(
+        reviewed_by=request.user, job__document__in=uploads,
+        job__document__state=DocumentSubmission.State.QUESTIONS, state__in=["imported", "rejected"],
+    ).order_by("-reviewed_at").values("id", "prompt", "state", "job__document__title")[:8]
+    return Response({"items": items, "total": drafts.count(), "issues": list(issues),
+                     "scanning": scanning, "preparing": preparing, "recent": list(recent),
+                     "failed_uploads": list(failed_uploads)})
 
 
 def serialize_candidate(c):
@@ -62,6 +99,7 @@ class JobSerializer(serializers.Serializer):
 
 class ActionSerializer(serializers.Serializer):
     action = serializers.ChoiceField(choices=['approve','reject','import'])
+    confirmed_excerpt = serializers.CharField(required=False, min_length=15, max_length=650)
     note = serializers.CharField(required=False, max_length=2500, allow_blank=True)
 
 
@@ -73,7 +111,7 @@ class EditSerializer(serializers.Serializer):
     explanation = serializers.CharField(min_length=20, max_length=4000)
     rubric = serializers.ListField(child=serializers.DictField(), required=True)
     evidence_quote = serializers.CharField(min_length=15, max_length=650)
-    note = serializers.CharField(min_length=25, max_length=2500)
+    note = serializers.CharField(required=False, default="", allow_blank=True, max_length=2500)
 
 
 class RemoteReviewSerializer(serializers.Serializer):
@@ -118,7 +156,7 @@ def jobs(request):
         return off
     if request.method == 'GET':
         staff_reader(request.user)
-        result = QuestionGenerationJob.objects.select_related('document','topic').order_by('-created_at')[:50]
+        result = QuestionGenerationJob.objects.filter(document__ai_consent_provider='').select_related('document','topic').order_by('-created_at')[:50]
         return Response({'items':[serialize_job(j) for j in result]})
     require_staff(request.user,'question_generation.request_question_generation')
     ser=JobSerializer(data=request.data)
@@ -140,6 +178,10 @@ def job_detail(request, job_id):
         return off
     staff_reader(request.user)
     job=get_object_or_404(QuestionGenerationJob.objects.select_related('document','topic').prefetch_related('candidates'),pk=job_id)
+    if job.document.ai_consent_provider:
+        require_staff(request.user, "question_generation.review_question_candidate")
+        if job.document.state != DocumentSubmission.State.QUESTIONS or job.document.student_id == request.user.pk:
+            return Response({"code": "not_found"}, status=404)
     return Response(serialize_job(job,include_candidates=True))
 
 
@@ -177,7 +219,8 @@ def candidate_action(request, candidate_id):
             result=import_candidate(candidate_id=candidate_id,actor=request.user)
             return Response({'bank_revision_id':str(result.pk),'status':'published'})
         result=review_candidate(candidate_id=candidate_id,actor=request.user,
-                                action=action,note=ser.validated_data.get('note',''))
+                                action=action, note=ser.validated_data.get("note", ""),
+                                confirmed_excerpt=ser.validated_data.get("confirmed_excerpt", ""))
     except GeneratedQuestionCandidate.DoesNotExist:
         return Response({'code':'not_found'},status=404)
     except GenerationConflict as e:

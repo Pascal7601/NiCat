@@ -265,12 +265,15 @@ def variations(request, question_id):
     _enabled()
     _reader(request.user)
     q = get_object_or_404(PaperQuestionDraft, pk=question_id)
+    print("======= ",q.corrected_text)
     if request.method == "POST":
         ser = VariationRequest(data=request.data)
         ser.is_valid(raise_exception=True)
         try:
             job = queue_variations(question_id=question_id, actor=request.user, **ser.validated_data)
         except (PaperConflict, PermissionDenied) as exc:
+            print("==> CONFLICT ==>")
+            print("EXCEPTION ============> ", exc)
             return _response_error(exc)
         return Response({"id": str(job.pk), "state": job.state}, status=201)
     jobs = PaperVariationJob.objects.filter(question=q).prefetch_related("candidates").order_by("-created_at")[:30]

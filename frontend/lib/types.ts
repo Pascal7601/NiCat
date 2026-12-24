@@ -10,7 +10,21 @@ export interface User {
     email: string;
     date_joined: string;
     can_review_written: boolean;
+    features: {
+        workspace: boolean;
+        uploads: boolean;
+        old_notes: boolean;
+        revision: boolean;
+        tutor: boolean;
+        followups: boolean;
+        ai_marking: boolean;
+    };
 }
+export function homeFor(user: User) {
+    if (user.features.workspace) return "/staff";
+    return user.can_review_written ? "/review" : "/dashboard";
+}
+
 export interface Programme {
     id: UUID;
     name: string;

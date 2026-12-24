@@ -1,1 +1,1 @@
-export function staffReturnPath(search: string): string;
+export function staffReturnPath(search: string, fallback?: string): string;

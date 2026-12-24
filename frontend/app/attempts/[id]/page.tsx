@@ -25,12 +25,13 @@ export default function AttemptPage() {
     const { id } = useParams<{ id: string }>();
     const router = useRouter();
 
-    const { data, error, loading, setData } = useRequest<Attempt>(
+    const { data, error, loading, setData, retry } = useRequest<Attempt>(
         route.attempt(id),
         isDemo ? demoAttempt : undefined,
     );
 
     const [selected, setSelected] = useState(0);
+    const [savingChoice, setSavingChoice] = useState<string | null>(null);
 
     const [drafts, setDrafts] = useState<Record<string, string>>({});
 
@@ -55,6 +56,7 @@ export default function AttemptPage() {
 
     const questions = data?.questions ?? [];
     const current = questions[selected];
+    const checkedChoice = savingChoice ?? current?.response?.selected_option_id;
 
     const seconds =
         data && now !== null
@@ -126,6 +128,8 @@ export default function AttemptPage() {
             }
 
             lock.current = true;
+            // Show the click immediately. Only a successful save changes the saved answer.
+            if (question.kind === "single_choice") setSavingChoice(response.selected_option_id);
             setBusy(true);
             setActionError(null);
 
@@ -175,6 +179,7 @@ export default function AttemptPage() {
                 return false;
             } finally {
                 lock.current = false;
+                setSavingChoice(null);
                 setBusy(false);
             }
         },
@@ -327,10 +332,20 @@ export default function AttemptPage() {
     if (!data) {
         return (
             <main className="exam-layout">
-                <RequestError message={error ?? "Examination not found."} />
+                <h1>Attempt unavailable</h1>
+                <RequestError message={error ?? "Examination not found."} retry={retry} />
                 <Link href="/exams">Back to exams</Link>
             </main>
         );
+    }
+
+    if (data.status === "in_progress" && !current) {
+        return <main className="exam-layout">
+            <h1>Questions unavailable</h1>
+            <p>The attempt has no questions to display. If reloading does not help, contact staff.</p>
+            <button onClick={retry} className="button">Reload attempt</button>{" "}
+            <Link href="/exams" className="text-link">Back to exams</Link>
+        </main>;
     }
 
     if (data.status === "expired") {
@@ -379,7 +394,7 @@ export default function AttemptPage() {
                 </Link>
 
                 <div>
-                    <strong>{data.exam_title ?? "Practice examination"}</strong>
+                    <h1 style={{fontSize: "1.1rem", margin: 0}}>{data.exam_title ?? "Practice examination"}</h1>
 
                     <div className="muted tiny">
                         Independent academic practice
@@ -452,15 +467,13 @@ export default function AttemptPage() {
                                 {current.kind === "single_choice" ? (
                                     <fieldset className="answer-fieldset">
                                         <legend className="muted tiny">
-                                            Select one answer
+                                            {savingChoice ? "Saving answer…" : "Select one answer"}
                                         </legend>
 
                                         {current.options.map((option) => (
                                             <label
                                                 className={`option ${
-                                                    current.response
-                                                        ?.selected_option_id ===
-                                                    option.id
+                                                    checkedChoice === option.id
                                                         ? "selected"
                                                         : ""
                                                 }`}
@@ -470,11 +483,7 @@ export default function AttemptPage() {
                                                     type="radio"
                                                     name={`question-${current.id}`}
                                                     value={option.id}
-                                                    checked={
-                                                        current.response
-                                                            ?.selected_option_id ===
-                                                        option.id
-                                                    }
+                                                    checked={checkedChoice === option.id}
                                                     disabled={busy || expired}
                                                     onChange={() =>
                                                         void persist(current, {

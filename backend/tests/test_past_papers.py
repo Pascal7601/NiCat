@@ -76,16 +76,35 @@ def test_staff_extract_correction_and_independent_visual_verification(paper_setu
     from apps.questions.models import Question
     assert not Question.objects.filter(topic=a["topic"]).exists()
     q = questions[0]
+    from django.contrib.auth.models import Permission
+
+    permission = Permission.objects.get(
+        content_type__app_label="past_papers",
+        codename="verify_paper_questions",
+    )
+
+    a["extractor"].user_permissions.add(permission)
+
+    # Reload to avoid any cached permission results.
+    extractor = type(a["extractor"]).objects.get(
+        pk=a["extractor"].pk
+    )
+
     with pytest.raises(PaperConflict, match="separate"):
-        review_question(question_id=q.pk, actor=a["extractor"], action="verify",
-                        rationale="I checked the original page very carefully.")
+        review_question(
+            question_id=q.pk,
+            actor=extractor,
+            action="verify",
+            rationale="I checked the original page very carefully.",
+        )
+
     q = update_question(question_id=q.pk, actor=a["extractor"],
         corrected_text="Explain three cloud deployment models and their uses. (5 marks)",
         page_number=1, marks=5, topic_id=a["topic"].pk,
         verified_answer_context="The public, private, and hybrid cloud deployment models differ in ownership, hosting, and access controls for organizations.",
         rationale="The original first question and marks have been checked and transcribed.")
     with pytest.raises(PaperConflict, match="separate"):
-        review_question(question_id=q.pk, actor=a["extractor"], action="verify",
+        review_question(question_id=q.pk, actor=extractor, action="verify",
                         rationale="I checked page one visually and verified question wording.")
     verified = review_question(question_id=q.pk, actor=a["verifier"], action="verify",
                                rationale="Compared source page one to text, marks and academic topic.")

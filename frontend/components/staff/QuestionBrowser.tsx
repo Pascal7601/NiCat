@@ -129,7 +129,7 @@ export default function QuestionBrowser({
 
       {error && <p className="error" role="alert">{error}</p>}
       {busy && <p className="muted" role="status">Loading published questions…</p>}
-      {!busy && data?.items.length === 0 && <p className="muted" role="status">No published questions match these filters. Staff must publish and validate questions before they appear here.</p>}
+      {!busy && data?.items.length === 0 && <p className="muted" role="status">No published questions match. Clear your filters or check back after questions are approved.</p>}
 
       <div className={styles.results} role="list">
         {(data?.items ?? []).map(question => (
@@ -140,12 +140,12 @@ export default function QuestionBrowser({
             </div>
             <p className={styles.prompt}>{question.prompt}</p>
             <div className={styles.bottom}>
-              <span className="muted tiny">
+              {onSelect && <span className="muted tiny">
                 {question.approved_excerpt_count > 0
                   ? `${question.approved_excerpt_count} approved topic excerpt(s) — match verified when generating`
                   : 'No approved topic sources yet'}
                 {question.tutor_state ? ` · Tutor: ${question.tutor_state}` : ''}
-              </span>
+              </span>}
               {onSelect && <button type="button" className={`button ${selectedId === question.id ? '' : 'ghost'}`} aria-pressed={selectedId === question.id} disabled={busy || question.approved_excerpt_count === 0} onClick={() => onSelect(question)}>
                 {selectedId === question.id ? 'Selected' : 'Choose question'}
               </button>}

@@ -12,10 +12,10 @@ export async function clientRequest<T>(
     path: string,
     options: RequestInit = {},
 ): Promise<T> {
+    // Next serves these routes without a final slash. Its proxy restores the Django slash.
+    const url = path.startsWith("/api/") ? path : `/api/nicat/${path.replace(/^\//, "")}`;
     const res = await fetch(
-        path.startsWith("/api/")
-            ? path
-            : `/api/nicat/${path.replace(/^\//, "")}`,
+        url.replace(/\/(?=\?|$)/, ""),
         {
             ...options,
             credentials: "same-origin",
@@ -35,12 +35,16 @@ export async function clientRequest<T>(
             body && typeof body === "object"
                 ? (body as Record<string, unknown>)
                 : {};
+        const validation = Object.values(error).flat().find(value => typeof value === "string");
         const detail =
             typeof error.message === "string"
                 ? error.message
                 : typeof error.detail === "string"
                   ? error.detail
-                  : `HTTP ${res.status}`;
+                  : res.status === 404
+                    ? "This item or feature is unavailable."
+                    : typeof validation === "string" ? validation :
+                      "The request failed. Please try again.";
         throw new ClientError(res.status, detail);
     }
     if (res.status === 204) return undefined as T;

@@ -1,32 +1,148 @@
 'use client';
-import Link from 'next/link';
-import {useEffect,useState} from 'react';
-import StaffFrame from '@/components/staff/StaffFrame';
-import {errorText,staffGet} from '@/lib/staff-workspace';
 
-type Summary={permissions:Record<string,boolean>;counts:Record<string,number>};
-const queues=[
- {key:'sources',count:'sources_pending',title:'Source excerpts',href:'/staff/sources',desc:'Manage document rights, references and approved excerpts'},
- {key:'tutor',count:'tutor_drafts',title:'Tutor drafts',href:'/staff/tutor',desc:'Review academic explanations and citations'},
- {key:'contributions',count:'contributions_pending',title:'Student contributions',href:'/staff/contributions',desc:'Distinct rights and academic approvals'},
- {key:'followups',count:'followups_pending',title:'Follow-up questions',href:'/staff/followups',desc:'Publish verified answers to student questions'},
+import Link from 'next/link';
+import {
+  ArrowRight,
+  BookOpen,
+  ClipboardCheck,
+  LibraryBig,
+  MessagesSquare,
+  Sparkles,
+} from 'lucide-react';
+import StaffFrame from '@/components/staff/StaffFrame';
+import { useOverview } from '@/components/staff/StaffAccessGate';
+
+const queues = [
+  {
+    key: 'questions',
+    count: 'published',
+    label: 'Published',
+    title: 'Question bank',
+    path: '/staff/questions',
+    icon: BookOpen,
+    text: 'Browse approved questions by unit, programme or topic.',
+  },
+  {
+    key: 'marking',
+    count: 'marking_pending',
+    label: 'Answers pending',
+    title: 'Written answers',
+    path: '/review',
+    icon: ClipboardCheck,
+    text: 'Mark submitted exam answers and send feedback.',
+  },
+  {
+    key: 'sources',
+    count: 'sources_pending',
+    label: 'Excerpts pending',
+    title: 'Source library',
+    path: '/staff/sources',
+    icon: LibraryBig,
+    text: 'Manage reference material for tutor explanations.',
+  },
+  {
+    key: 'tutor',
+    count: 'tutor_drafts',
+    label: 'Drafts',
+    title: 'Tutor explanations',
+    path: '/staff/tutor',
+    icon: Sparkles,
+    text: 'Review explanations students can see after marking.',
+  },
+  {
+    key: 'followups',
+    count: 'followups_pending',
+    label: 'Replies pending',
+    title: 'Student follow-ups',
+    path: '/staff/followups',
+    icon: MessagesSquare,
+    text: 'Review replies to questions about marked answers.',
+  },
+] as const;
+
+const earlier = [
+  ['documents', 'Documents', 'documents'],
+  ['past_papers', 'Past papers', 'past-papers'],
+  ['generate', 'Generation history', 'generate'],
+  ['contributions', 'Pasted notes', 'contributions'],
 ];
 
-export default function StaffHome(){
- const [data,setData]=useState<Summary|null>(null);
- const [error,setError]=useState('');
- useEffect(()=>{let canceled=false;staffGet<Summary>('/overview/').then(v=>{if(!canceled)setData(v);}).catch(e=>{if(!canceled)setError(errorText(e));});return ()=>{canceled=true;};},[]);
- return <StaffFrame title="Academic workspace" description="One place for NiCat's review queues. Permissions are checked again by Django on every action.">
-  {error&&<p role="alert" className="card">{error}</p>}
-  {!data&&!error&&<p role="status">Loading staff permissions and queues…</p>}
-  {data&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:14}}>
-   {queues.filter(q=>data.permissions[q.key]).map(q=><section className="card" key={q.key} style={{padding:20}}>
-    <p className="muted tiny">Pending review</p><h2 style={{fontSize:30,margin:'7px 0'}}>{data.counts[q.count]??0}</h2>
-    <h3>{q.title}</h3><p className="muted tiny">{q.desc}</p><Link href={q.href} className="button">Open queue</Link>
-   </section>)}
-  </div>}
-  <section className="card" style={{marginTop:24,padding:20}}><h2>Safety rules</h2>
-    <p className="muted">Staff decisions use the same audited Django services as the existing Admin actions. Academic publication remains separate from student submission and source-rights clearance.</p>
-  </section>
- </StaffFrame>;
+export default function StaffHome() {
+  const { permissions, counts, tools, archive } = useOverview();
+  const active = queues.filter(
+    (q) =>
+      permissions[q.key] &&
+      (q.key !== 'tutor' || tools.tutor_enabled) &&
+      (q.key !== 'followups' || tools.followups_enabled),
+  );
+  const history = earlier.filter(([key]) => archive[key]);
+  const pending = counts.questions_pending ?? 0;
+  return (
+    <StaffFrame title="Staff overview" description="Review submissions and manage practice material.">
+      {permissions.review_questions && (
+        <section className="hero">
+          <div>
+            <h2>
+              {pending
+                ? pending + (pending === 1 ? ' question awaits review' : ' questions await review')
+                : 'Review queue is clear'}
+            </h2>
+            <p>
+              AI prepares questions from uploads and pasted text. Your approval adds each question to
+              the bank.
+            </p>
+            <Link href="/staff/review-questions" className="button white">
+              Review questions <ArrowRight size={16} />
+            </Link>
+          </div>
+          <ClipboardCheck size={72} strokeWidth={1.4} aria-hidden="true" />
+        </section>
+      )}
+      {!permissions.review_questions && !active.length && (
+        <div className="empty">
+          No active queues are assigned to this account. Upload reviews require the question reviewer
+          permission.
+          <p>
+            <Link href="/dashboard" className="text-link">
+              Student dashboard
+            </Link>
+          </p>
+        </div>
+      )}
+      {!!active.length && (
+        <div className="workspace-grid">
+          {active.map(({ key, title, path, text, count, label, icon: Icon }) => (
+            <Link key={key} className="card workspace-tile" href={path}>
+              <div className="row between">
+                <Icon size={21} color="var(--primary)" />
+                {counts[count] !== undefined && (
+                  <span className="badge">
+                    {counts[count]} · {label}
+                  </span>
+                )}
+              </div>
+              <h2>{title}</h2>
+              <p className="muted">{text}</p>
+              <span className="text-link">
+                Open <ArrowRight size={15} />
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
+      {!!history.length && (
+        <details className="card archive">
+          <summary>Earlier submissions</summary>
+          <p>Work submitted before the single-review process keeps its original permissions.</p>
+          <div className="row wrap">
+            {history.map(([key, title, path]) => (
+              <Link className="button ghost" key={key} href={'/staff/' + path + '?archive=1'}>
+                {title}
+              </Link>
+            ))}
+          </div>
+        </details>
+      )}
+    </StaffFrame>
+  );
 }

@@ -12,12 +12,16 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.academics.models import Topic, Unit
+from apps.attempts.models import GradeItem
+from apps.document_intake.models import DocumentSubmission
+from apps.question_generation.models import QuestionGenerationJob
 from apps.contributions.models import Contribution
 from apps.contributions.services import (
     ContributionConflict, approve_academic, clear_rights, hold_rights,
     reject, withdraw,
 )
 from apps.questions.models import QuestionRevision
+from apps.question_generation.services import pending_uploads
 from apps.resources.models import SourceDocument, SourceReference
 from apps.study_coach.models import TutorFollowUp
 from apps.study_coach.services import (
@@ -34,7 +38,7 @@ from .serializers import (
     FollowupAnswerSerializer, NoteSerializer, ReferenceCreateSerializer,
     RightsDecisionSerializer, TutorDraftEditSerializer,
 )
-from .services import StaffConflict, decide_rights, require_staff
+from .services import StaffConflict, decide_rights, require_staff, workspace_permissions
 
 
 def _enabled():
@@ -132,17 +136,32 @@ def overview(request):
     if refused is not None:
         return refused
     user = request.user
-    permissions = {
-        "sources": user.has_perm("study_tutor.view_sourceexcerpt"),
-        "tutor": user.has_perm("study_tutor.view_tutorexplanation"),
-        "questions": user.has_perm("study_tutor.view_tutorexplanation") and user.has_perm("questions.view_questionrevision"),
-        "contributions": user.has_perm("contributions.view_contribution"),
-        "followups": user.has_perm("study_coach.view_tutorfollowup"),
-    }
+    permissions = workspace_permissions(user)
     if not any(permissions.values()):
         raise PermissionDenied("No staff workspace queue permissions assigned")
+    has = user.has_perm
+    tools = {
+        "view_documents": has("resources.view_sourcedocument"),
+        "view_references": has("resources.view_sourcereference"),
+        "view_excerpts": has("study_tutor.view_sourceexcerpt"),
+        "add_document": has("resources.add_sourcedocument"),
+        "decide_rights": has("staff_workspace.review_source_rights") and has("resources.change_sourcedocument"),
+        "add_reference": has("resources.add_sourcereference"),
+        "add_excerpt": has("study_tutor.add_sourceexcerpt"),
+        "approve_tutor": has("study_tutor.approve_tutor_content"),
+        "generate_tutor": settings.NICAT_AI_TUTOR_GENERATION_ENABLED and has("study_tutor.approve_tutor_content"),
+        "tutor_enabled": settings.NICAT_AI_TUTOR_ENABLED or settings.NICAT_AI_TUTOR_GENERATION_ENABLED,
+        "followups_enabled": settings.NICAT_AI_TUTOR_ENABLED and settings.NICAT_AI_FOLLOWUPS_ENABLED,
+    }
     counts = {}
-    if permissions["sources"]:
+    if permissions["marking"]:
+        counts["marking_pending"] = GradeItem.objects.filter(status=GradeItem.Status.PENDING).count()
+    if permissions["questions"]:
+        counts["published"] = QuestionRevision.objects.filter(
+            status=QuestionRevision.Status.PUBLISHED, question__is_active=True).count()
+    if permissions["review_questions"]:
+        counts["questions_pending"] = pending_uploads(user).count()
+    if permissions["sources"] and tools["view_excerpts"]:
         counts["sources_pending"] = SourceExcerpt.objects.filter(state=SourceExcerpt.State.DRAFT).count()
     if permissions["tutor"]:
         counts["tutor_drafts"] = TutorExplanation.objects.filter(state=TutorExplanation.State.DRAFT).count()
@@ -150,7 +169,20 @@ def overview(request):
         counts["contributions_pending"] = Contribution.objects.filter(state=Contribution.State.PENDING).count()
     if permissions["followups"]:
         counts["followups_pending"] = TutorFollowUp.objects.filter(state=TutorFollowUp.State.DRAFT).count()
-    return Response({"permissions": permissions, "counts": counts})
+    # Older submissions never gain AI consent by appearing in this workspace.
+    old = DocumentSubmission.objects.filter(ai_consent_provider="")
+    archive = {
+        "documents": permissions["documents"] and old.exists(),
+        "generate": permissions["generate"] and QuestionGenerationJob.objects.filter(document__ai_consent_provider="").exists(),
+        "past_papers": permissions["past_papers"] and old.filter(
+            document_type=DocumentSubmission.DocumentType.AUTHORIZED_PAPER).exists(),
+        "contributions": permissions["contributions"] and Contribution.objects.exists(),
+    }
+    if permissions["tutor"] and not tools["tutor_enabled"]:
+        tools["tutor_enabled"] = TutorExplanation.objects.exists()
+    if permissions["followups"] and not tools["followups_enabled"]:
+        tools["followups_enabled"] = TutorFollowUp.objects.exists()
+    return Response({"permissions": permissions, "counts": counts, "tools": tools, "archive": archive})
 
 
 @api_view(["GET"])

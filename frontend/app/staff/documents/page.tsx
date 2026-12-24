@@ -181,8 +181,8 @@ export default function StaffDocumentsPage() {
     }
     return (
         <StaffFrame
-            title="Academic document intake"
-            description="Verify multi-programme uploads before they become eligible to generate draft questions."
+            title="Earlier document submissions"
+            description="This archive is for material submitted under the previous review process."
         >
             {error && (
                 <p role="alert" style={{ color: "var(--danger,crimson)" }}>

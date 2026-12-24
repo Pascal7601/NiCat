@@ -10,7 +10,7 @@ export default function StaffContributions(){
  async function open(id:string){setError('');try{setSelected(await staffGet<ContributionDetail>(`/contributions/${idPath(id)}/`));}catch(e){setError(errorText(e));}}
  async function run(fn:()=>Promise<unknown>,message:string){setBusy(true);setError('');setNotice('');try{await fn();await refresh();if(selected)await open(selected.id);setNotice(message);}catch(e){setError(errorText(e));}finally{setBusy(false);}}
  function update(key:'rights_review_note'|'academic_review_note',value:string){setSelected(cur=>cur?{...cur,[key]:value}:null);}
- return <StaffFrame title="Student contribution reviews" description="Verify permission and accuracy with different reviewers; approval does not publish or index a student's notes.">
+ return <StaffFrame title="Earlier pasted notes" description="This archive is for material submitted under the previous review process.">
   {error&&<p role="alert" style={{color:'var(--danger,crimson)'}}>{error}</p>}{notice&&<p role="status">{notice}</p>}
   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(310px,1fr))',gap:18}}>
    <section className="card" style={{padding:20}}><h2>Review queue</h2>{list.length===0?<p className="muted">No submitted materials.</p>:<div style={{display:'grid',gap:9}}>{list.map(c=><button type="button" key={c.id} onClick={()=>void open(c.id)} className="button ghost" style={{textAlign:'left',whiteSpace:'normal'}}>

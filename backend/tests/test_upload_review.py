@@ -1,0 +1,249 @@
+"""The upload workflow uses the normal API, scanner boundary, worker and bank models."""
+from unittest.mock import Mock
+
+import pytest
+from django.contrib.auth.models import Permission
+from django.core.management import call_command
+from django.core.files.uploadedfile import SimpleUploadedFile
+
+from apps.document_intake.models import DocumentSubmission
+from apps.document_intake.services import process_one
+from apps.question_generation.models import GeneratedQuestionCandidate, QuestionGenerationJob
+from apps.question_generation.provider import GenerationProviderError
+from apps.question_generation.services import process_job
+from apps.questions.models import QuestionRevision
+
+from .test_document_intake import URL, as_user, intake  # noqa: F401
+
+API = "/api/v1/question-generation/"
+STEM = "Which data structure removes the oldest item first?"
+QUOTE = "A queue removes items in first-in, first-out order."
+TEXT = f"{STEM}\n{QUOTE}\nA stack removes the newest item first."
+MCQ = dict(kind="mcq", prompt=STEM, options=["Queue", "Stack", "Tree", "Set"], correct_index=0,
+           explanation="A queue serves the item that arrived first.", evidence_quote=QUOTE, rubric=[])
+
+
+@pytest.fixture
+def flow(intake, settings, monkeypatch):
+    owner, other, _, _, _, _, data, directory = intake
+    other.is_staff = True
+    other.save()
+    other.user_permissions.add(Permission.objects.get(codename="review_question_candidate"))
+    settings.NICAT_DOCUMENT_PRIVATE_ROOT = directory
+    settings.NICAT_DOCUMENT_INTAKE_ENABLED = settings.NICAT_STAFF_WORKSPACE_ENABLED = True
+    settings.NICAT_QUESTION_GENERATION_ENABLED = settings.NICAT_QUESTION_AI_REMOTE_ENABLED = True
+    settings.NICAT_QUESTION_AI_PROVIDER = "gemini"
+    settings.NICAT_AI_MODEL = "test-model"
+    scanner = Mock(return_value="clean")
+    provider = Mock(return_value=[MCQ])
+    monkeypatch.setattr("apps.document_intake.services.scan_with_clamav", scanner)
+    monkeypatch.setattr("apps.question_generation.services.generate_questions", provider)
+    return as_user(owner), as_user(other), {**data, "ai_consent_provider": "gemini"}, scanner, provider
+
+
+def upload(flow, text=TEXT, **extra):
+    student, _, data, *_ = flow
+    fields = {**data, **extra, "file": SimpleUploadedFile("notes.txt", text.encode())}
+    return student.post(URL, fields, format="multipart")
+
+
+def action(client, pk, decision):
+    return client.post(f"{API}candidates/{pk}/action/", {"action": decision}, format="json")
+
+
+def test_one_reviewer_can_publish_without_any_preliminary_approval(flow):
+    student, reviewer, _, scanner, provider = flow
+    assert student.get(URL + "programmes/").data["ai_provider"] == "gemini"
+    response = upload(flow)
+    assert response.status_code == 201, response.data
+    assert not provider.called and not QuestionGenerationJob.objects.exists()
+    call_command("nicat_process_uploads", once=True)
+    call_command("nicat_process_uploads", once=True)
+    scanner.assert_called_once()
+    provider.assert_called_once()
+    assert provider.call_args.kwargs["mode"] == "notes"
+    assert provider.call_args.kwargs["model_name"] == "test-model"
+    doc = DocumentSubmission.objects.get()
+    assert not doc.rights_reviewed_by_id and not doc.academic_reviewed_by_id
+    assert doc.events.filter(action="ai_consent", actor=doc.student).exists()
+    assert not QuestionRevision.objects.exists()
+    assert student.get(API + "inbox/").status_code == 403
+    history = student.get(URL).data["items"][0]
+    assert history["question_status"] == "review" and "correct_index" not in history
+    assert reviewer.get("/api/v1/staff/overview/").data["counts"]["questions_pending"] == 1
+    item = reviewer.get(API + "inbox/").data["items"][0]
+    assert action(student, item["id"], "approve").status_code == 403
+    result = action(reviewer, item["id"], "approve")
+    assert result.status_code == 200, result.data
+    rev = QuestionRevision.objects.get()
+    assert result.data["bank_revision_id"] == str(rev.pk)
+    assert rev.status == "published" and rev.provenance == "ai_draft" and rev.explanation == MCQ["explanation"]
+    assert rev.options.get(is_correct=True).text == "Queue"
+    assert action(reviewer, item["id"], "approve").status_code == 409
+    assert reviewer.get(API + "inbox/").data["total"] == 0
+    assert student.get(URL).data["items"][0]["question_status"] == "published"
+    assert upload(flow).status_code == 400
+    assert QuestionRevision.objects.count() == 1
+
+
+def test_paper_extracts_later_question_and_publishes_rubric(flow):
+    student, reviewer, _, _, provider = flow
+    prompt = "Compare queues and stacks with one example of each."
+    text = "Instructions for this exam. " * 500 + "\nQUESTION 2\n" + prompt
+    provider.side_effect = [[], [dict(kind="short", prompt=prompt, options=[], correct_index=None,
+        explanation="Queues use FIFO, stacks use LIFO. Consider a printer queue and a stack of books.",
+        evidence_quote=prompt, rubric=[{"criterion": "Explain FIFO", "marks": 2},
+                                       {"criterion": "Explain LIFO with examples", "marks": 3}])]]
+    result = upload(flow, text, document_type="licensed_paper", rights_basis="permission",
+                    author_or_owner="Lecturer", rights_evidence="Course licence")
+    assert result.status_code == 201, result.data
+    call_command("nicat_process_uploads", once=True)
+    assert provider.call_count == 2
+    assert provider.call_args.kwargs["mode"] == "paper"
+    assert prompt in provider.call_args.kwargs["source_text"]
+    draft = GeneratedQuestionCandidate.objects.get()
+    assert draft.validation_errors == []
+    assert action(reviewer, draft.pk, "approve").status_code == 200
+    rev = QuestionRevision.objects.get()
+    assert rev.kind == "written" and rev.provenance == "past_paper"
+    assert rev.source_reference.document.rights_status == "allowed"
+    assert rev.rubric.count() == 2 and rev.max_marks == 5
+
+
+def test_reviewer_can_fix_or_reject_without_essay_length_reason(flow):
+    student, reviewer, _, _, provider = flow
+    provider.return_value = [dict(MCQ, correct_index=8), dict(MCQ, prompt="What is the purpose of a stack?")]
+    upload(flow)
+    call_command("nicat_process_uploads", once=True)
+    first, second = list(GeneratedQuestionCandidate.objects.order_by("position"))
+    assert action(reviewer, first.pk, "approve").status_code == 409
+    edit = reviewer.post(f"{API}candidates/{first.pk}/edit/", MCQ, format="json")
+    assert edit.status_code == 200 and not edit.data["validation_errors"]
+    assert action(reviewer, first.pk, "approve").status_code == 200
+    assert action(reviewer, second.pk, "reject").status_code == 200
+    assert QuestionRevision.objects.count() == 1
+
+
+@pytest.mark.parametrize("scan", ["blocked", "error"])
+def test_unsafe_upload_never_calls_ai(flow, scan):
+    _, _, _, scanner, provider = flow
+    scanner.return_value = scan
+    upload(flow)
+    call_command("nicat_process_uploads", once=True)
+    assert not QuestionGenerationJob.objects.exists()
+    provider.assert_not_called()
+
+
+def test_legacy_upload_and_provider_change_do_not_send_text(flow, settings):
+    student, reviewer, data, _, provider = flow
+    assert upload(flow, ai_consent_provider="openai").status_code == 400
+    assert upload(flow, permit_question_generation="false").status_code == 400
+    assert upload(flow, document_type="licensed_paper").status_code == 400
+    provider_name = data.pop("ai_consent_provider")
+    old_id = upload(flow).data["id"]
+    process_one(old_id)
+    assert not QuestionGenerationJob.objects.exists()
+    item = upload(flow, ai_consent_provider=provider_name)
+    assert item.status_code == 201
+    assert process_one(item.data["id"]) == "ready"
+    settings.NICAT_QUESTION_AI_PROVIDER = "openai"
+    assert process_job(QuestionGenerationJob.objects.get().pk) == "blocked"
+    provider.assert_not_called()
+
+
+def test_withdrawal_after_generation_blocks_publication(flow):
+    student, reviewer, *_ = flow
+    pk = upload(flow).data["id"]
+    call_command("nicat_process_uploads", once=True)
+    draft = GeneratedQuestionCandidate.objects.get()
+    assert student.post(f"{URL}{pk}/withdraw/").status_code == 200
+    assert action(reviewer, draft.pk, "approve").status_code == 409
+    assert reviewer.get(API + "inbox/").data["items"] == []
+    assert not QuestionRevision.objects.exists()
+
+
+def test_withdrawal_during_ai_discards_output(flow):
+    student, _, _, _, provider = flow
+    pk = upload(flow).data["id"]
+
+    def withdraw(**kwargs):
+        student.post(f"{URL}{pk}/withdraw/")
+        return [MCQ]
+
+    provider.side_effect = withdraw
+    call_command("nicat_process_uploads", once=True)
+    assert QuestionGenerationJob.objects.get().state == "blocked"
+    assert not GeneratedQuestionCandidate.objects.exists()
+
+
+def test_retry_and_transactional_publication(flow, monkeypatch):
+    _, reviewer, _, _, provider = flow
+    upload(flow)
+    provider.side_effect = GenerationProviderError("Test error")
+    call_command("nicat_process_uploads", once=True)
+    job = QuestionGenerationJob.objects.get()
+    assert job.state == "failed"
+    provider.side_effect = None
+    call_command("nicat_process_uploads", retry=str(job.pk))
+    draft = GeneratedQuestionCandidate.objects.get()
+    monkeypatch.setattr(QuestionRevision, "save", Mock(side_effect=RuntimeError("Simulated database error")))
+    with pytest.raises(RuntimeError):
+        action(reviewer, draft.pk, "approve")
+    draft.refresh_from_db()
+    assert draft.state == "draft" and not draft.events.exists()
+    assert not QuestionRevision.objects.exists()
+
+
+def test_student_with_staff_access_cannot_approve_own_upload(flow):
+    student, _, _, _, _ = flow
+    upload(flow)
+    call_command("nicat_process_uploads", once=True)
+    draft = GeneratedQuestionCandidate.objects.get()
+    owner = draft.job.document.student
+    owner.is_staff = True
+    owner.save()
+    owner.user_permissions.add(Permission.objects.get(codename="review_question_candidate"))
+    staff = as_user(owner)
+    assert staff.get(API + "inbox/").data["total"] == 0
+    assert action(staff, draft.pk, "approve").status_code == 409
+    assert not QuestionRevision.objects.exists()
+
+
+def test_gemini_gets_the_extraction_prompt_and_full_source(flow, monkeypatch):
+    import json
+    from google import genai
+    from apps.question_generation.provider import generate_questions
+
+    client = Mock()
+    client.models.generate_content.return_value.text = json.dumps({"questions": [MCQ]})
+    monkeypatch.setattr(genai, "Client", lambda **kwargs: client)
+    monkeypatch.setenv("GEMINI_API_KEY", "unused-test-value")
+    source = "x" * 6800 + STEM
+    assert generate_questions(source_text=source, count=5, topic="DSA", kind="mixed",
+                              difficulty="mixed", mode="paper") == [MCQ]
+    request = client.models.generate_content.call_args.kwargs
+    assert request["model"] == "test-model"
+    assert "Extract only existing" in request["contents"] and STEM in request["contents"]
+    assert "Generate new practice" not in request["contents"]
+
+
+def test_paper_question_must_appear_in_source(flow):
+    _, reviewer, _, _, provider = flow
+    provider.return_value = [dict(MCQ, prompt="What is the colour of an orange?")]
+    upload(flow, document_type="licensed_paper", rights_basis="permission", rights_evidence="Author consent")
+    call_command("nicat_process_uploads", once=True)
+    candidate = GeneratedQuestionCandidate.objects.get()
+    assert "question_not_in_paper" in candidate.validation_errors
+    assert action(reviewer, candidate.pk, "approve").status_code == 409
+    assert not QuestionRevision.objects.exists()
+
+
+def test_mock_upload_cannot_publish(flow, settings):
+    _, reviewer, _, _, provider = flow
+    settings.NICAT_QUESTION_AI_PROVIDER = "mock"
+    upload(flow, ai_consent_provider="mock")
+    call_command("nicat_process_uploads", once=True)
+    candidate = GeneratedQuestionCandidate.objects.get()
+    assert "mock_test_data" in candidate.validation_errors
+    assert action(reviewer, candidate.pk, "approve").status_code == 409
+    assert not QuestionRevision.objects.exists()
