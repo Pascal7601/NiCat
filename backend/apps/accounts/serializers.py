@@ -1,4 +1,6 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model, password_validation
+from apps.staff_workspace.services import workspace_permissions
 from rest_framework import serializers
 User = get_user_model()
 
@@ -25,6 +27,18 @@ class LogoutSerializer(serializers.Serializer):
 
 class ProfileSerializer(serializers.ModelSerializer):
     can_review_written = serializers.SerializerMethodField()
+    features = serializers.SerializerMethodField()
+
+    def get_features(self, obj):
+        return {
+            "workspace": any(workspace_permissions(obj).values()),
+            "uploads": settings.NICAT_DOCUMENT_INTAKE_ENABLED,
+            "old_notes": settings.NICAT_CONTRIBUTIONS_ENABLED,
+            "revision": settings.NICAT_AI_RECOMMENDATIONS_ENABLED,
+            "tutor": settings.NICAT_AI_TUTOR_ENABLED,
+            "followups": settings.NICAT_AI_TUTOR_ENABLED and settings.NICAT_AI_FOLLOWUPS_ENABLED,
+            "ai_marking": settings.NICAT_AI_MARKING_ENABLED and self.get_can_review_written(obj),
+        }
 
     def get_can_review_written(self, obj):
         return bool(
@@ -42,6 +56,7 @@ class ProfileSerializer(serializers.ModelSerializer):
             "email",
             "date_joined",
             "can_review_written",
+            "features",
         )
         read_only_fields = fields
 

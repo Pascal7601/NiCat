@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ClientError, clientRequest } from "@/lib/client";
+import { useStudent } from "@/components/StudentSession";
 import StudentTutorFollowUps from "@/components/StudentTutorFollowUps";
 
 export interface ApprovedTutorResult {
@@ -35,6 +36,7 @@ export default function StudentTutorExplanation({
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState("");
     const [opened, setOpened] = useState(false);
+    const followups = useStudent()?.features.followups;
     if (!released) return null;
     async function explain() {
         if (opened) {
@@ -121,10 +123,10 @@ export default function StudentTutorExplanation({
                             </li>
                         ))}
                     </ul>
-                    <StudentTutorFollowUps
+                    {followups && <StudentTutorFollowUps
                         attemptId={attemptId}
                         questionId={questionId}
-                    />
+                    />}
                 </section>
             )}
         </div>

@@ -11,7 +11,7 @@ const FIELDS = [
   'programme_id','unit_id','suggested_unit_title','suggested_unit_code',
   'year_number','semester_number','title','description','suggested_topics',
   'document_type','rights_basis','rights_evidence','author_or_owner',
-  'permit_question_generation','permit_resource_display','permit_tutor_use',
+  'permit_question_generation','permit_resource_display','permit_tutor_use','ai_consent_provider',
 ];
 const fail = (detail:string,status:number) => NextResponse.json({detail},{status,headers:NO_STORE});
 

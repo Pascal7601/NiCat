@@ -1,8 +1,8 @@
-"""Private original intake; two distinct humans approve future question-draft eligibility."""
+"""Private intake. New opt-in uploads go directly from scanning to AI drafting."""
+import hashlib
 import os
 import re
 import uuid
-import subprocess
 from pathlib import Path
 import socket
 import struct
@@ -16,6 +16,17 @@ from django.utils import timezone
 from apps.academics.models import CurriculumUnit, CurriculumVersion, Unit
 from .models import DocumentSubmission, DocumentReviewEvent
 from .storage import private_path, save_original
+
+
+def upload_provider():
+    provider = settings.NICAT_QUESTION_AI_PROVIDER
+    if not settings.NICAT_QUESTION_GENERATION_ENABLED:
+        return ""
+    if provider == "mock":
+        return provider
+    if provider in ("gemini", "openai") and settings.NICAT_QUESTION_AI_REMOTE_ENABLED and settings.NICAT_AI_MODEL:
+        return provider
+    return ""
 
 
 class IntakeConflict(Exception):
@@ -62,7 +73,18 @@ def submit_document(*, student, file, validated):
     key = f"{uuid.uuid4().hex}{suffix}"
     try:
         size, sha = save_original(file, key, file_type)
-        duplicate = DocumentSubmission.objects.filter(sha256=sha).exists()
+        provider = validated.get("ai_consent_provider", "")
+        duplicates = DocumentSubmission.objects.filter(sha256=sha)
+        if provider:
+            # Old, withdrawn and failed uploads must not prevent a fresh submission.
+            duplicate = duplicates.filter(
+                student=student, unit=unit, ai_consent_provider=provider,
+                state__in=["pending_scan", "questions"],
+            ).exclude(question_generation_jobs__state__in=["failed", "blocked"]).exists()
+            if duplicate:
+                raise IntakeConflict("You already uploaded this file for this unit. Check your uploads below.")
+        else:
+            duplicate = duplicates.exists()
         entry = DocumentSubmission(
             student=student, programme=programme, unit=unit,
             suggested_unit_title=validated.get("suggested_unit_title", ""),
@@ -73,7 +95,7 @@ def submit_document(*, student, file, validated):
             document_type=validated["document_type"], rights_basis=validated["rights_basis"],
             rights_evidence=validated.get("rights_evidence", ""),
             author_or_owner=validated["author_or_owner"],
-            permit_question_generation=True,
+            ai_consent_provider=provider, permit_question_generation=True,
             permit_resource_display=validated.get("permit_resource_display", False),
             permit_tutor_use=validated.get("permit_tutor_use", False),
             original_filename=original_name, stored_key=key, file_type=file_type,
@@ -81,6 +103,8 @@ def submit_document(*, student, file, validated):
         )
         entry.full_clean()
         entry.save()
+        if provider:
+            _audit(entry, student, "ai_consent", f"Uploader permitted {provider} processing and reviewed question publication.")
         return entry
     except Exception:
         # Database/save failure must not leave an untracked file behind.
@@ -221,6 +245,8 @@ def process_one(document_id):
     if result == "blocked":
         with transaction.atomic():
             current = DocumentSubmission.objects.select_for_update().get(pk=document_id)
+            if current.state == current.State.WITHDRAWN:
+                return "skipped"
             current.scan_state = DocumentSubmission.ScanState.BLOCKED
             current.state = DocumentSubmission.State.REJECTED
             current.save(update_fields=["scan_state", "state", "updated_at"])
@@ -228,15 +254,39 @@ def process_one(document_id):
     if result != "clean":
         with transaction.atomic():
             current = DocumentSubmission.objects.select_for_update().get(pk=document_id)
+            if current.state == current.State.WITHDRAWN:
+                return "skipped"
             current.scan_state = DocumentSubmission.ScanState.ERROR
             current.state = DocumentSubmission.State.PROCESSING_ERROR
             current.save(update_fields=["scan_state", "state", "updated_at"])
         return "scanner_error"
     try:
+        if entry.ai_consent_provider:
+            with path.open("rb") as original:
+                if hashlib.file_digest(original, "sha256").hexdigest() != entry.sha256:
+                    raise IntakeConflict("The private original has changed")
         text, pages = extract_text(path, entry.file_type)
-    except Exception:
+    except Exception as exc:
+        import logging
+
+        reason = type(exc).__name__
+
+        if isinstance(exc, IntakeConflict):
+            reason = str(exc)
+        elif isinstance(exc, ModuleNotFoundError):
+            reason = f"Missing Python package: {exc.name}"
+
+        logging.getLogger(__name__).error(
+            "Extraction failed for %s (%s): %s",
+            document_id,
+            entry.file_type,
+            reason,
+        )
+
         with transaction.atomic():
             current = DocumentSubmission.objects.select_for_update().get(pk=document_id)
+            if current.state == current.State.WITHDRAWN:
+                return "skipped"
             current.scan_state = DocumentSubmission.ScanState.CLEAN
             current.extraction_state = DocumentSubmission.ExtractionState.ERROR
             current.state = DocumentSubmission.State.PROCESSING_ERROR
@@ -248,8 +298,14 @@ def process_one(document_id):
         current.extraction_state = DocumentSubmission.ExtractionState.DONE
         current.extracted_text = text
         current.page_count = pages
-        if current.state != DocumentSubmission.State.WITHDRAWN:
-            current.state = (DocumentSubmission.State.PENDING_REVIEW if current.unit_id else DocumentSubmission.State.NEEDS_MAPPING)
+        if current.state in (current.State.WITHDRAWN, current.State.REJECTED):
+            return "skipped"
+        if current.ai_consent_provider:
+            from apps.question_generation.services import queue_upload
+            current.state = current.State.QUESTIONS
+            queue_upload(current)
+        else:
+            current.state = current.State.PENDING_REVIEW if current.unit_id else current.State.NEEDS_MAPPING
         current.save(update_fields=["scan_state", "extraction_state", "extracted_text", "page_count", "state", "updated_at"])
     return "ready"
 
@@ -258,7 +314,7 @@ def available_review_actions(entry, actor):
     """UI hints only: review_document() remains the authorization boundary."""
     if not (actor.is_authenticated and actor.is_active and actor.is_staff):
         return []
-    if entry.student_id == actor.pk or entry.state in (
+    if entry.ai_consent_provider or entry.student_id == actor.pk or entry.state in (
         entry.State.APPROVED, entry.State.REJECTED, entry.State.WITHDRAWN
     ):
         return []
@@ -293,6 +349,8 @@ def available_review_actions(entry, actor):
 def review_document(*, document_id, actor, action, rationale, unit=None):
     """One narrow service for staff actions, with independent rights/academic approval."""
     entry = DocumentSubmission.objects.select_for_update().get(pk=document_id)
+    if entry.ai_consent_provider:
+        raise IntakeConflict("Review the extracted questions instead.")
     if entry.state in (DocumentSubmission.State.REJECTED, DocumentSubmission.State.WITHDRAWN, DocumentSubmission.State.APPROVED):
         raise IntakeConflict("This submission is already closed")
     rationale = (rationale or "").strip()

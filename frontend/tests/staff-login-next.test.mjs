@@ -4,6 +4,7 @@ import {staffReturnPath} from '../lib/staff-login-next.mjs';
 
 test('returns to the requested known staff page after sign-in', () => {
   assert.equal(staffReturnPath('?next=%2Fstaff'), '/staff');
+  assert.equal(staffReturnPath('?next=%2Fstaff%2Freview-questions'), '/staff/review-questions');
   assert.equal(staffReturnPath('?next=%2Fstaff%2Fsources'), '/staff/sources');
   assert.equal(staffReturnPath('?next=%2Fstaff%2Ftutor'), '/staff/tutor');
   assert.equal(staffReturnPath('?next=%2Fstaff%2Fcontributions'), '/staff/contributions');

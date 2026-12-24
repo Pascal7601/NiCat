@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
+import { Menu, X } from "lucide-react";
 import Link from "next/link";
-import { FileUp } from "lucide-react";
 import { Sparkles } from "lucide-react";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -9,7 +10,6 @@ import {
     BookOpenCheck,
     BookMarked,
     ClipboardCheck,
-    FileCheck2,
     ListChecks,
     GraduationCap,
     LayoutDashboard,
@@ -17,7 +17,7 @@ import {
     MessageSquareText,
 } from "lucide-react";
 import LogoutButton from "@/components/LogoutButton";
-import { useStaffPermissions } from "@/components/staff/StaffAccessGate";
+import { useOverview } from "@/components/staff/StaffAccessGate";
 
 const staffLinks = [
     {
@@ -27,6 +27,12 @@ const staffLinks = [
         permission: null,
     },
     {
+        href: "/staff/review-questions",
+        label: "Review questions",
+        icon: Sparkles,
+        permission: "review_questions",
+    },
+    {
         href: "/staff/sources",
         label: "Source library",
         icon: LibraryBig,
@@ -34,14 +40,8 @@ const staffLinks = [
     },
     {
         href: "/staff/questions",
-        label: "Question Bank",
+        label: "Question bank",
         icon: ListChecks,
-        permission: "questions",
-    },
-    {
-        href: "/staff/generate",
-        label: "Generate questions",
-        icon: Sparkles,
         permission: "questions",
     },
     {
@@ -51,22 +51,10 @@ const staffLinks = [
         permission: "tutor",
     },
     {
-        href: "/staff/contributions",
-        label: "Contributions",
-        icon: FileCheck2,
-        permission: "contributions",
-    },
-    {
         href: "/staff/followups",
         label: "Follow-up reviews",
         icon: MessageSquareText,
         permission: "followups",
-    },
-    {
-        href: "/staff/documents",
-        label: "Uploaded documents",
-        icon: FileUp,
-        permission: "contributions",
     },
 ] as const;
 
@@ -80,27 +68,35 @@ export default function StaffFrame({
     children: ReactNode;
 }) {
     const pathname = usePathname();
-    const permissions = useStaffPermissions();
+    const [expanded, setExpanded] = useState(false);
+    const { permissions, tools } = useOverview();
+    const archived = ["/staff/documents", "/staff/past-papers", "/staff/contributions", "/staff/generate"].includes(pathname);
 
     return (
         <div className="app-frame staff-workspace">
             <aside
-                className="sidebar staff-sidebar"
+                className="sidebar staff-sidebar" data-expanded={expanded}
                 aria-label="Academic staff sidebar"
             >
                 <Link href="/staff" className="brand">
                     <span className="brand-mark">N</span>
                     NiCat
                 </Link>
+                <button className="mobile-nav-toggle" type="button" aria-expanded={expanded}
+                    aria-controls="staff-menu marking-menu" onClick={() => setExpanded(!expanded)}>
+                    {expanded ? <X size={16}/> : <Menu size={16}/>} {expanded ? "Close" : "Menu"}
+                </button>
                 <p className="tagline">Study smarter. Score higher.</p>
 
                 <div className="nav-label">ACADEMIC WORKSPACE</div>
-                <nav aria-label="Staff navigation" className="staff-nav">
+                <nav id="staff-menu" aria-label="Staff navigation" className="staff-nav">
                     {staffLinks
                         .filter(
                             (link) =>
                                 !link.permission ||
-                                permissions?.[link.permission],
+                                (permissions[link.permission] &&
+                                  (link.permission !== "tutor" || tools.tutor_enabled) &&
+                                  (link.permission !== "followups" || tools.followups_enabled)),
                         )
                         .map(({ href, label, icon: Icon }) => {
                             const selected =
@@ -121,12 +117,13 @@ export default function StaffFrame({
                         })}
                 </nav>
 
-                <div className="nav-label">EXAM OPERATIONS</div>
-                <nav aria-label="Marking" className="staff-nav">
-                    <Link className="nav-link" href="/review">
+                <div className="nav-label">{permissions.marking ? "EXAM OPERATIONS" : "SWITCH WORKSPACE"}</div>
+                <nav id="marking-menu" aria-label="Marking" className="staff-nav">
+                    {permissions.marking && <Link className={pathname === "/review" ? "nav-link selected" : "nav-link"}
+                        aria-current={pathname === "/review" ? "page" : undefined} href="/review">
                         <ClipboardCheck size={18} aria-hidden="true" />
                         <span>Written-answer marking</span>
-                    </Link>
+                    </Link>}
                     <Link className="nav-link" href="/dashboard">
                         <BookMarked size={18} aria-hidden="true" />
                         <span>Student dashboard</span>
@@ -136,7 +133,7 @@ export default function StaffFrame({
                 <div className="sidebar-foot">
                     <div className="staff-foot-label">
                         <GraduationCap size={18} aria-hidden="true" />
-                        <span>MMU · BBIT</span>
+                        <span>NiCat staff</span>
                     </div>
                     <span className="tiny">Authorized academic workspace</span>
                     <LogoutButton />
@@ -154,6 +151,10 @@ export default function StaffFrame({
                         ST
                     </span>
                 </header>
+                {archived && <p className="banner-warning">
+                    Earlier submissions keep their original permissions.
+                    {permissions.review_questions && <> For new submissions, <Link className="text-link" href="/staff/review-questions">review questions here</Link>.</>}
+                </p>}
                 <div className="staff-content">{children}</div>
             </main>
         </div>

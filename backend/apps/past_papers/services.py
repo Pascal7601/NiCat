@@ -19,7 +19,10 @@ from apps.question_generation.validation import normalize, validate_candidate
 from apps.question_generation.provider import GenerationProviderError, generate_questions
 from .extraction import suggest_question_chunks
 from .models import PaperQuestionDraft, PaperReviewEvent, PaperVariationJob, PaperVariationCandidate
+import logging
 
+
+logger = logging.getLogger(__name__)
 
 class PaperConflict(Exception):
     pass
@@ -148,7 +151,12 @@ def update_question(*, question_id, actor, corrected_text, page_number, marks,
 @transaction.atomic
 def review_question(*, question_id, actor, action, rationale):
     require_staff(actor, "past_papers.verify_paper_questions")
-    q = PaperQuestionDraft.objects.select_for_update().select_related("document", "topic").get(pk=question_id)
+    q = (
+        PaperQuestionDraft.objects
+        .select_related("document", "topic")
+        .select_for_update(of=("self",))
+        .get(pk=question_id)
+    )
     _paper_current(q)
     if q.state != q.State.DRAFT:
         raise PaperConflict("Question was already reviewed")
@@ -194,7 +202,7 @@ def _question_digest(q):
 def _vendor_authorized(job):
     if job.provider == "mock":
         return True
-    if job.provider != "openai" or not getattr(settings, "NICAT_QUESTION_AI_REMOTE_ENABLED", False):
+    if job.provider not in ("openai", "gemini") or not getattr(settings, "NICAT_QUESTION_AI_REMOTE_ENABLED", False):
         return False
     doc = job.question.document
     auth = ExternalSourceAuthorization.objects.filter(
@@ -218,7 +226,7 @@ def authorize_paper_external(*, document_id, actor, rationale, revoke=False):
         _event(actor, doc, "external_ai_revoked", rationale)
         return None
     provider = getattr(settings, "NICAT_QUESTION_AI_PROVIDER", "mock").lower()
-    if provider != "openai":
+    if provider not in ("openai", "gemini"):
         raise PaperConflict("Select the real provider before recording authorization")
     # Only after independent evidence establishes vendor/data-transfer and derivative-use rights.
     auth, _ = ExternalSourceAuthorization.objects.update_or_create(document=doc, defaults=dict(
@@ -233,18 +241,23 @@ def authorize_paper_external(*, document_id, actor, rationale, revoke=False):
 @transaction.atomic
 def queue_variations(*, question_id, actor, count, kind, difficulty):
     require_staff(actor, "past_papers.request_paper_variations")
-    q = PaperQuestionDraft.objects.select_for_update().select_related("document", "topic").get(pk=question_id)
+    q = (
+        PaperQuestionDraft.objects
+        .select_related("document", "topic")
+        .select_for_update(of=("self",))
+        .get(pk=question_id)
+    )
     doc = _verified_source(q)
     if actor.pk == doc.student_id:
         raise PaperConflict("Source uploader cannot request variations")
     if kind not in ("mcq", "short", "essay") or difficulty not in ("easy", "medium", "hard") or not 1 <= count <= 3:
         raise PaperConflict("Choose 1–3 variations of a supported kind/difficulty")
     provider = getattr(settings, "NICAT_QUESTION_AI_PROVIDER", "mock").lower()
-    if provider not in ("mock", "openai"):
+    if provider not in ("mock", "openai", "gemini"):
         raise PaperConflict("Unsupported provider")
     job = PaperVariationJob(
         question=q, requested_by=actor, provider=provider,
-        model_name=(getattr(settings, "NICAT_QUESTION_AI_MODEL", "") if provider != "mock" else "mock"),
+        model_name=(getattr(settings, "NICAT_AI_MODEL", "") if provider != "mock" else "mock"),
         count=count, kind=kind, difficulty=difficulty, source_sha256=doc.sha256,
         extracted_sha256=text_hash(doc.extracted_text), verified_question_sha256=_question_digest(q),
     )
@@ -280,7 +293,11 @@ def process_variation_job(job_id):
     changed = PaperVariationJob.objects.filter(pk=job_id, state=PaperVariationJob.State.QUEUED).update(state=PaperVariationJob.State.RUNNING)
     if not changed:
         return "skipped"
-    job = PaperVariationJob.objects.select_related("question__document", "question__topic").get(pk=job_id)
+    job = (
+        PaperVariationJob.objects
+        .select_related("question__document", "question__topic")
+        .get(pk=job_id)
+    )
     try:
         check_variation_job(job)
         source = variation_source_text(job.question)
@@ -288,16 +305,50 @@ def process_variation_job(job_id):
         PaperVariationJob.objects.filter(pk=job_id, state=job.State.RUNNING).update(state=job.State.BLOCKED, failure_code="source_invalid", finished_at=timezone.now())
         return "blocked"
     try:
-        result = generate_questions(source_text=source, count=job.count, kind=job.kind,
-                                    difficulty=job.difficulty, topic=job.question.topic.title)
+        result = generate_questions(
+        source_text=source,
+        count=job.count,
+        kind=job.kind,
+        difficulty=job.difficulty,
+        topic=job.question.topic.title,
+        provider=job.provider,
+        model_name=job.model_name,
+    )
+        
         if not isinstance(result, list) or not result or len(result) > job.count:
             raise GenerationProviderError("Invalid provider output")
-    except Exception:
-        # Fail closed and avoid logging protected source text or credentials.
-        PaperVariationJob.objects.filter(pk=job_id, state=job.State.RUNNING).update(state=job.State.FAILED, failure_code="provider_error", finished_at=timezone.now())
+    except Exception as exc:
+        cause = exc.__cause__
+
+        logger.error(
+            "Variation generation failed: job_id=%s, "
+            "error_type=%s, underlying_type=%s, http_code=%s",
+            job_id,
+            type(exc).__name__,
+            type(cause).__name__ if cause else "none",
+            getattr(cause, "code", None),
+        )
+
+        PaperVariationJob.objects.filter(
+            pk=job_id,
+            state=job.State.RUNNING
+        ).update(
+            state=job.State.FAILED,
+            failure_code="provider_error",
+            finished_at=timezone.now(),
+        )
+
         return "failed"
     with transaction.atomic():
-        job = PaperVariationJob.objects.select_for_update().select_related("question__document", "question__topic").get(pk=job_id)
+        job = (
+            PaperVariationJob.objects
+            .select_related("question__document", "question__topic")
+            .select_for_update(of=("self",))
+            .get(pk=job_id)
+        )
+
+        if job.state != job.State.RUNNING:
+            return "skipped"
         try:
             check_variation_job(job)
         except PaperConflict:
@@ -371,7 +422,15 @@ def edit_variation(*, candidate_id, actor, values, note):
 @transaction.atomic
 def review_variation(*, candidate_id, actor, action, note):
     require_staff(actor, "past_papers.review_paper_variations")
-    c = PaperVariationCandidate.objects.select_for_update().select_related("job__question__document", "job__question__topic").get(pk=candidate_id)
+    c = (
+        PaperVariationCandidate.objects
+        .select_related(
+            "job__question__document",
+            "job__question__topic"
+        )
+        .select_for_update(of=("self",))
+        .get(pk=candidate_id)
+    )
     if c.state != c.State.DRAFT:
         raise PaperConflict("Candidate already decided")
     if actor.pk in (c.job.requested_by_id, c.job.question.document.student_id):

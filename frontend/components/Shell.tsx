@@ -1,10 +1,15 @@
+"use client";
+import { useState } from "react";
+import { Menu, X } from "lucide-react";
 import Link from "next/link";
+import { useStudent } from "./StudentSession";
 import ReviewerNavLink from "./ReviewerNavLink";
 import {
     BookOpen,
     ChartNoAxesColumnIncreasing,
     LayoutDashboard,
-    LogOut,
+    NotebookPen,
+    FileUp,
     GraduationCap,
 } from "lucide-react";
 import LogoutButton from "./LogoutButton";
@@ -12,9 +17,11 @@ export function Shell({
     section,
     children,
 }: {
-    section: "dashboard" | "exams" | "results" | "review";
+    section: "dashboard" | "exams" | "results" | "review" | "documents" | "revision";
     children: React.ReactNode;
 }) {
+    const user = useStudent();
+    const [expanded, setExpanded] = useState(false);
     const links = [
         {
             id: "dashboard",
@@ -29,23 +36,28 @@ export function Shell({
             label: "My results",
             icon: ChartNoAxesColumnIncreasing,
         },
+        { id: "revision", href: "/revision", label: "Revision", icon: NotebookPen },
         {
             id: "documents",
             href: "/contribute/documents",
-            label: "Contribute documents",
-            icon: BookOpen,
+            label: "Share study material",
+            icon: FileUp,
         },
     ] as const;
     return (
         <div className="app-frame">
-            <aside className="sidebar">
+            <aside className="sidebar student-sidebar" data-expanded={expanded}>
                 <Link href="/dashboard" className="brand">
                     <span className="brand-mark">N</span> NiCat
                 </Link>
+                <button className="mobile-nav-toggle" type="button" aria-expanded={expanded}
+                    aria-controls="student-menu" onClick={() => setExpanded(!expanded)}>
+                    {expanded ? <X size={16}/> : <Menu size={16}/>} {expanded ? "Close" : "Menu"}
+                </button>
                 <p className="tagline">Study smarter. Score higher.</p>
                 <div className="nav-label">WORKSPACE</div>
-                <nav aria-label="Main navigation">
-                    {links.map(({ id, href, label, icon: Icon }) => (
+                <nav id="student-menu" aria-label="Main navigation">
+                    {links.filter(link => link.id !== "documents" || user?.features.uploads || user?.features.old_notes).map(({ id, href, label, icon: Icon }) => (
                         <Link
                             key={id}
                             className={`nav-link ${section === id ? "selected" : ""}`}
@@ -59,13 +71,13 @@ export function Shell({
                     <ReviewerNavLink selected={section === "review"} />
                 </nav>
                 <div className="sidebar-foot">
-                    <GraduationCap size={18} /> MMU · BBIT
+                    <GraduationCap size={18} /> Student workspace
                     <br />
                     <span className="tiny">Independent practice platform</span>
                     <LogoutButton />
                 </div>
             </aside>
-            <main className="main">{children}</main>
+            <main className="main" id="main-content">{children}</main>
         </div>
     );
 }

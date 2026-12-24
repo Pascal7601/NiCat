@@ -17,6 +17,8 @@ import { isDemo } from "@/lib/preview";
 import { demoExam, demoHistory } from "@/lib/demo";
 
 import type { Paged, Exam, AttemptHistory } from "@/lib/types";
+import { useStudent } from "@/components/StudentSession";
+import { historyPath, progress, statusLabel, type DocumentItem } from "@/lib/uploads";
 
 const previewExams: Paged<Exam> = {
     count: 1,
@@ -36,6 +38,8 @@ export default function Dashboard() {
         isDemo ? demoHistory : undefined,
     );
 
+    const features = useStudent()?.features;
+    const uploads = useRequest<{ items: DocumentItem[] }>(features?.uploads ? historyPath : null);
     const available = exams.data?.results ?? [];
     const attempts = history.data ?? [];
 
@@ -72,7 +76,7 @@ export default function Dashboard() {
                 history.loading || history.error ? "—" : String(finalizedCount),
         },
         {
-            label: "Awaiting review",
+            label: "Awaiting marking",
             value:
                 history.loading || history.error ? "—" : String(pendingCount),
         },
@@ -93,7 +97,7 @@ export default function Dashboard() {
                 </Notice>
             )}
 
-            <RequestError message={exams.error ?? history.error} />
+            <RequestError message={exams.error ?? history.error} retry={() => { exams.retry(); history.retry(); }}/>
 
             <section className="hero">
                 <div>
@@ -128,6 +132,26 @@ export default function Dashboard() {
                 <BookOpen size={76} strokeWidth={1.2} aria-hidden="true" />
             </section>
 
+            {features?.uploads && <section className="card dashboard-uploads">
+                <div className="row between wrap">
+                    <h2>Study material</h2>
+                    <Link className="button" href="/contribute/documents">Upload or paste text <ArrowRight size={16}/></Link>
+                </div>
+                <RequestError message={uploads.error} retry={uploads.retry}/>
+                {uploads.loading && <p role="status">Loading submissions…</p>}
+                {uploads.data && !uploads.data.items.length && <p className="muted">
+                    Share your notes or a past paper with permission. AI prepares the questions and one reviewer checks them.
+                </p>}
+                {uploads.data?.items.slice(0,3).map(item =>
+                    <div key={item.id} className="topic-row">
+                        <div><strong>{item.title}</strong><p className="muted tiny">{item.unit_title} · {statusLabel(item)}</p></div>
+                        {item.question_counts && <span className="tiny">{progress(item)}</span>}
+                    </div>)}
+                {!!uploads.data?.items.length && <Link className="text-link" href="/contribute/documents#submissions">
+                    Track all submissions →
+                </Link>}
+            </section>}
+
             <section className="stat-grid" aria-label="Study summary">
                 {stats.map((item) => (
                     <article className="card stat" key={item.label}>
@@ -146,8 +170,7 @@ export default function Dashboard() {
             </section>
 
             <p className="muted tiny">
-                Attempt totals show your latest 50 sessions, not your lifetime
-                activity.
+                Attempt totals cover your latest 50 sessions.
             </p>
 
             <div className="section-heading">
@@ -158,15 +181,15 @@ export default function Dashboard() {
                 </Link>
             </div>
 
-            {exams.loading ? (
+            {exams.error ? null : exams.loading ? (
                 <div
                     className="skeleton"
                     aria-label="Loading published exams"
                 />
             ) : available.length === 0 ? (
                 <div className="empty">
-                    No published exams are currently available. Once a reviewer
-                    approves an exam, it will appear here.
+                    No practice exams are published yet. Approved questions enter the question bank first.
+                    They appear here when included in a published exam.
                 </div>
             ) : (
                 <div className="unit-grid">
@@ -209,7 +232,7 @@ export default function Dashboard() {
                 </Link>
             </div>
 
-            {history.loading ? (
+            {history.error ? null : history.loading ? (
                 <div
                     className="skeleton"
                     aria-label="Loading recent attempts"
@@ -252,7 +275,7 @@ export default function Dashboard() {
                                     : attempt.status === "expired"
                                       ? "View status"
                                       : attempt.status === "grading_pending"
-                                        ? "Awaiting review"
+                                        ? "Awaiting marking"
                                         : "View result"}
 
                                 {attempt.status === "graded_final" && (
@@ -267,10 +290,7 @@ export default function Dashboard() {
                 </div>
             )}
 
-            <Notice>
-                Practice content is based on archived MMU BBIT materials and is
-                not presented as the university's currently verified curriculum.
-            </Notice>
+            <p className="muted tiny">NiCat results are for independent practice. <Link className="text-link" href="/revision">Plan your revision →</Link></p>
         </Shell>
     );
 }

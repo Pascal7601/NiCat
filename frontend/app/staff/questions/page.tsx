@@ -2,15 +2,29 @@
 
 import Link from 'next/link';
 import StaffFrame from '@/components/staff/StaffFrame';
+import { useOverview } from '@/components/staff/StaffAccessGate';
 import QuestionBrowser from '@/components/staff/QuestionBrowser';
 
 export default function StaffQuestionBank() {
+  const { permissions, tools } = useOverview();
   return (
-    <StaffFrame title="Published question bank" description="Browse NiCat's approved, published practice questions by programme, unit and topic. Question generation is planned for Sprint 14.">
+    <StaffFrame
+      title="Published question bank"
+      description="Approved questions appear here immediately. Students see them when they are included in a published exam."
+    >
+      <div className="row wrap page-actions">
+        {permissions.review_questions && (
+          <Link className="button" href="/staff/review-questions">
+            Review new questions
+          </Link>
+        )}
+        {permissions.tutor && tools.tutor_enabled && (
+          <Link className="button ghost" href="/staff/tutor">
+            Tutor explanations
+          </Link>
+        )}
+      </div>
       <QuestionBrowser />
-      <p className="muted tiny" style={{ marginTop: 16 }}>
-        To generate a reviewer-approved explanation for one of these questions, open <Link href="/staff/tutor">AI Tutor Review</Link>. This browser does not publish, edit or create questions.
-      </p>
     </StaffFrame>
   );
 }

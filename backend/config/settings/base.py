@@ -129,15 +129,15 @@ NICAT_AI_MARKING_ENABLED = (
     == "true"
 )
 
-NICAT_AI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
+NICAT_AI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
-NICAT_AI_MODEL = os.environ.get("NICAT_AI_MODEL", "")
+NICAT_AI_MODEL = os.environ.get("GEMINI_MODEL", "")
 
 NICAT_AI_TUTOR_ENABLED = os.environ.get("NICAT_AI_TUTOR_ENABLED", "false").lower() == "true"
 NICAT_AI_TUTOR_GENERATION_ENABLED = (
     os.environ.get("NICAT_AI_TUTOR_GENERATION_ENABLED", "false").lower() == "true"
 )
-NICAT_AI_TUTOR_MODEL = os.environ.get("NICAT_AI_TUTOR_MODEL", "") or os.environ.get("NICAT_AI_MODEL", "")
+NICAT_AI_TUTOR_MODEL = os.environ.get("GEMINI_MODEL", "")
 REST_FRAMEWORK.setdefault("DEFAULT_THROTTLE_RATES", {})["tutor_drafts"] = "8/hour"
 
 NICAT_AI_PROVIDER = os.environ.get(
@@ -182,8 +182,5 @@ NICAT_QUESTION_AI_REMOTE_ENABLED = (
     os.environ.get("NICAT_QUESTION_AI_REMOTE_ENABLED", "false").lower()
     == "true"
 )
-
-NICAT_QUESTION_AI_MODEL = os.environ.get("NICAT_QUESTION_AI_MODEL", "")
-NICAT_QUESTION_AI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 
 NICAT_PAST_PAPERS_ENABLED = os.environ.get("NICAT_PAST_PAPERS_ENABLED", "false").lower() in ("1", "true", "yes")

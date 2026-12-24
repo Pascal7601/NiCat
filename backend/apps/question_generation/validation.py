@@ -44,12 +44,14 @@ def validate_candidate(data, source_text):
         else:
             total = Decimal("0")
             for item in rubric:
-                if not isinstance(item, dict) or not 5 <= len(str(item.get("criterion", ""))) <= 300:
+                if (not isinstance(item, dict) or not isinstance(item.get("criterion"), str)
+                        or not 5 <= len(item["criterion"].strip()) <= 300):
                     problems.append("invalid_rubric_criterion")
                     break
                 try:
                     points = Decimal(str(item.get("marks")))
-                    if not Decimal("0") < points <= Decimal("20"):
+                    if (not points.is_finite() or not Decimal("0") < points <= Decimal("20")
+                            or points != points.quantize(Decimal("0.01"))):
                         raise ValueError("marks range")
                     total += points
                 except (InvalidOperation, ValueError, TypeError):

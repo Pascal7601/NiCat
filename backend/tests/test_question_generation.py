@@ -77,7 +77,7 @@ def test_mock_drafts_cannot_be_approved_and_no_question_bank_entry(verified):
 def test_remote_provider_requires_explicit_independent_document_authorization(verified,monkeypatch):
     owner,outsider,rights,academic,requester,reviewer,doc,topic,root=verified
     cfg=dict(NICAT_QUESTION_GENERATION_ENABLED=True,NICAT_QUESTION_AI_PROVIDER='openai',
-             NICAT_QUESTION_AI_REMOTE_ENABLED=True,NICAT_QUESTION_AI_MODEL='test-only',
+             NICAT_QUESTION_AI_REMOTE_ENABLED=True,NICAT_AI_MODEL='test-only',
              NICAT_DOCUMENT_PRIVATE_ROOT=root)
     with override_settings(**cfg):
         forbidden=client_for(requester).post(BASE+'jobs/',{'document_id':str(doc.pk),'topic_id':str(topic.pk),

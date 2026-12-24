@@ -7,7 +7,10 @@ import { RequestError } from "@/components/RequestState";
 import { clientRequest, route } from "@/lib/client";
 import { isDemo } from "@/lib/preview";
 import { AIMarkingSuggestionPanel } from "@/components/AIMarkingSuggestionPanel";
-import { TutorDraftGenerator } from "@/components/TutorDraftGenerator";
+import { useStudent } from "@/components/StudentSession";
+import StaffFrame from "@/components/staff/StaffFrame";
+import StaffAccessGate from "@/components/staff/StaffAccessGate";
+import "../staff/staff.css";
 
 import type {
     MarkWrittenResponse,
@@ -27,7 +30,21 @@ const emptyDraft: Draft = {
     rationale: "",
 };
 
+function MarkingLayout({children}: {children: React.ReactNode}) {
+    const workspace = useStudent()?.features.workspace;
+    const title = "Written-answer marking";
+    const description = "Use each rubric to mark submitted exam answers and provide feedback.";
+    if (workspace) return <StaffAccessGate>
+        <StaffFrame title={title} description={description}>{children}</StaffFrame>
+    </StaffAccessGate>;
+    return <Shell section="review">
+        <Heading eyebrow="ACADEMIC REVIEW" title={title} subtitle={description}/>
+        {children}
+    </Shell>;
+}
+
 export default function ReviewPage() {
+    const features = useStudent()?.features;
     const [queue, setQueue] = useState<PendingWrittenQueue | null>(null);
 
     const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -142,17 +159,7 @@ export default function ReviewPage() {
     };
 
     return (
-        <Shell section="review">
-            <Heading
-                eyebrow="ACADEMIC REVIEW"
-                title="Written-answer marking"
-                subtitle="Review written answers using marking rubrics and optional AI-assisted suggestions. Final marks are awarded by human reviewers."
-            />
-
-            <p className="muted tiny">
-                Only authorized staff reviewers can access these answers.
-            </p>
-
+        <MarkingLayout>
             {isDemo && (
                 <Notice>
                     Reviewer grading requires the live Django backend.
@@ -160,7 +167,6 @@ export default function ReviewPage() {
             )}
 
             <RequestError message={error} />
-            {!isDemo && <TutorDraftGenerator />}
 
             {message && (
                 <p className="review-success" role="status">
@@ -191,8 +197,8 @@ export default function ReviewPage() {
 
             {!loading && !isDemo && queue?.count === 0 && (
                 <div className="empty">
-                    No pending answers right now.{" "}
-                    <Link href="/dashboard">Return to dashboard</Link>
+                    No written answers are awaiting marking.{" "}
+                    <Link className="text-link" href={features?.workspace ? "/staff" : "/dashboard"}>Back to overview</Link>
                 </div>
             )}
 
@@ -238,12 +244,12 @@ export default function ReviewPage() {
                             </ul>
 
                             {/* AI-ASSISTED MARKING */}
-                            <AIMarkingSuggestionPanel
+                            {features?.ai_marking && <AIMarkingSuggestionPanel
                                 gradeItemId={id}
                                 onApplySuggestedMarks={(marks) => {
                                     updateDraft(id, "marks", marks);
                                 }}
-                            />
+                            />}
 
                             <div className="review-fields">
                                 <label>
@@ -336,6 +342,6 @@ export default function ReviewPage() {
                     marking to load the next batch.
                 </p>
             )}
-        </Shell>
+        </MarkingLayout>
     );
 }

@@ -1,14 +1,13 @@
-/** Use only known staff destinations. Reject protocol-relative URLs and other redirects. */
-export function staffReturnPath(search) {
+// Accept only application paths. Never send a post-login redirect to another origin.
+const destinations = new Set([
+  '/dashboard', '/exams', '/results', '/review', '/revision', '/contribute', '/contribute/documents',
+  '/staff', '/staff/sources', '/staff/questions', '/staff/review-questions', '/staff/documents',
+  '/staff/tutor', '/staff/contributions', '/staff/followups', '/staff/generate', '/staff/past-papers',
+]);
+const detail = /^\/(?:attempts|exams|results)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export function staffReturnPath(search, fallback = '/dashboard') {
   const next = new URLSearchParams(search).get('next');
-  const staffPages = new Set([
-    '/staff',
-    '/staff/sources',
-    '/staff/questions',
-    '/staff/documents',
-    '/staff/tutor',
-    '/staff/contributions',
-    '/staff/followups',
-  ]);
-  return staffPages.has(next) ? next : '/dashboard';
+  if (!next) return fallback === '/staff' || fallback === '/review' ? fallback : '/dashboard';
+  return destinations.has(next) || detail.test(next) ? next : '/dashboard';
 }

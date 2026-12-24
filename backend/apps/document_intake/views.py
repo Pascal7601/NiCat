@@ -1,6 +1,7 @@
 """Owner-filtered student intake and explicit staff review. No file download route."""
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view, parser_classes, permission_classes, throttle_classes
 from rest_framework.parsers import MultiPartParser, FormParser
@@ -10,11 +11,12 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework import serializers
 
 from apps.academics.models import Programme, CurriculumVersion, CurriculumUnit, Unit
+from apps.question_generation.models import GeneratedQuestionCandidate, QuestionGenerationJob
 from .models import DocumentSubmission
 from .serializers import DocumentSubmitSerializer, StudentDocumentSerializer
 from .services import (
     IntakeConflict, IntakeQuotaExceeded, create_and_map_verified_unit,
-    available_review_actions, review_document, submit_document, withdraw_document,
+    available_review_actions, review_document, submit_document, withdraw_document, upload_provider,
 )
 
 
@@ -42,7 +44,7 @@ def programmes(request):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
     values = Programme.objects.select_related("university").order_by("university__name", "name")[:200]
-    return Response({"items": [{"id": str(p.pk), "name": p.name, "university": p.university.name} for p in values]})
+    return Response({"ai_provider": upload_provider(), "items": [{"id": str(p.pk), "name": p.name, "university": p.university.name} for p in values]})
 
 
 @api_view(["GET"])
@@ -68,7 +70,13 @@ def student_documents(request):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
     if request.method == "GET":
-        items = DocumentSubmission.objects.filter(student=request.user).select_related("unit", "programme")[:50]
+        states = GeneratedQuestionCandidate.objects.only("job_id", "state")
+        jobs = QuestionGenerationJob.objects.only("document_id", "state").prefetch_related(
+            Prefetch("candidates", queryset=states)
+        )
+        items = (DocumentSubmission.objects.filter(student=request.user)
+                 .select_related("unit", "programme").defer("extracted_text")
+                 .prefetch_related(Prefetch("question_generation_jobs", queryset=jobs))[:50])
         return Response({"items": StudentDocumentSerializer(items, many=True).data})
     serializer = DocumentSubmitSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -106,7 +114,7 @@ def staff_documents(request):
         return Response({"code": "disabled"}, status=404)
     if not _staff(request.user):
         return Response({"code": "forbidden"}, status=403)
-    items = DocumentSubmission.objects.select_related("student", "programme", "unit")[:100]
+    items = DocumentSubmission.objects.filter(ai_consent_provider="").select_related("student", "programme", "unit")[:100]
     return Response({"items": [
         {"id": str(i.pk), "title": i.title, "programme": i.programme.name,
          "unit": i.unit.title if i.unit_id else i.suggested_unit_title,

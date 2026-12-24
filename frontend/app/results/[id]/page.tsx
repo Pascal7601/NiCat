@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { Shell, Heading, Notice } from "@/components/Shell";
 import { RequestError, useRequest } from "@/components/RequestState";
+import { useStudent } from "@/components/StudentSession";
 import StudentTutorExplanation from "@/components/StudentTutorExplanation";
 
 import { route } from "@/lib/client";
@@ -16,7 +17,8 @@ import type { GradeResult } from "@/lib/types";
 export default function ResultDetail() {
     const { id } = useParams<{ id: string }>();
 
-    const { data, error, loading } = useRequest<GradeResult>(
+    const tutor = useStudent()?.features.tutor;
+    const { data, error, loading, retry } = useRequest<GradeResult>(
         route.result(id),
         isDemo ? demoResult : undefined,
     );
@@ -28,7 +30,7 @@ export default function ResultDetail() {
             <Heading
                 eyebrow="RESULTS & FEEDBACK"
                 title="Your examination result"
-                subtitle="Review your performance, examiner feedback, and approved AI study explanations."
+                subtitle="Check your marks and feedback for each question."
             />
 
             <Link href="/results" className="muted tiny">
@@ -42,7 +44,7 @@ export default function ResultDetail() {
                 </Notice>
             )}
 
-            <RequestError message={error} />
+            <RequestError message={error} retry={retry} />
 
             {loading ? (
                 <div className="skeleton" />
@@ -62,16 +64,16 @@ export default function ResultDetail() {
                             </div>
 
                             <span className="badge">
-                                {data.status.replaceAll("_", " ")}
+                                {isFinalized ? "Finalized result" : "Review in progress"}
                             </span>
                         </div>
 
-                        <h1>
+                        <h2>
                             {data.scored_marks} / {data.scored_possible_marks}{" "}
                             <span className="muted tiny">
                                 objective/reviewed marks
                             </span>
-                        </h1>
+                        </h2>
 
                         {data.final_percentage !== null ? (
                             <h2 style={{ color: "var(--green)" }}>
@@ -86,8 +88,8 @@ export default function ResultDetail() {
                         )}
                     </section>
 
-                    {/* AI TUTOR AVAILABILITY */}
-                    <section className="card" style={{ marginTop: 20 }}>
+                    {isFinalized && <div className="page-actions"><Link className="text-link" href="/revision">Plan your revision →</Link></div>}
+                    {tutor && <section className="card" style={{ marginTop: 20 }}>
                         <h2>NiCat AI Study Tutor</h2>
 
                         {isDemo ? (
@@ -115,7 +117,7 @@ export default function ResultDetail() {
                                 examination results are finalized.
                             </Notice>
                         )}
-                    </section>
+                    </section>}
 
                     {/* QUESTION REVIEW */}
                     <div className="section-heading">
@@ -141,7 +143,7 @@ export default function ResultDetail() {
                                                 (item.status ===
                                                 "pending_review"
                                                     ? "Awaiting human review"
-                                                    : "Feedback becomes available after finalization")}
+                                                    : "No additional feedback yet")}
                                         </p>
 
                                         {/* HUMAN REVIEWER FEEDBACK */}
@@ -155,7 +157,7 @@ export default function ResultDetail() {
                                         )}
 
                                         {/* APPROVED AI TUTOR EXPLANATION */}
-                                        {!isDemo && isFinalized && (
+                                        {tutor && !isDemo && isFinalized && (
                                             <div style={{ marginTop: 16 }}>
                                                 <StudentTutorExplanation
                                                     attemptId={id}

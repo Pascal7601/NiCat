@@ -2,6 +2,7 @@ import "./globals.css";
 
 import type { Metadata } from "next";
 
+import StudentSession from "@/components/StudentSession";
 import NetworkStatus from "@/components/NetworkStatus";
 
 export const metadata: Metadata = {
@@ -18,7 +19,7 @@ export default function RootLayout({
         <html lang="en">
             <body>
                 <NetworkStatus />
-                {children}
+                <StudentSession>{children}</StudentSession>
             </body>
         </html>
     );

@@ -113,8 +113,8 @@ def test_owner_checks_and_strict_student_quota(coach_setup):
 
         assert outsider_api.post(url, {"question": "May I see somebody else's answer?"}).status_code == 404
         for idx in range(2):
-            assert student.post(url, {"question": f"Can you clarify the queue operation number {idx}?"}).status_code == 201
-        limited = student.post(url, {"question": "Can you clarify this once again for me?"})
+            assert student_api.post(url, {"question": f"Can you clarify the queue operation number {idx}?"}).status_code == 201
+        limited = student_api.post(url, {"question": "Can you clarify this once again for me?"})
         assert limited.status_code == 429, limited.data
         assert TutorFollowUp.objects.count() == 2
         assert TutorDailyBudget.objects.get().requests == 2

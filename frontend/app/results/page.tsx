@@ -20,7 +20,7 @@ const labels = {
 };
 
 export default function Results() {
-    const { data, error, loading } = useRequest<AttemptHistory[]>(
+    const { data, error, loading, retry } = useRequest<AttemptHistory[]>(
         route.history,
         isDemo ? demoHistory : undefined,
     );
@@ -40,23 +40,14 @@ export default function Results() {
                 </Notice>
             )}
 
-            <RequestError message={error} />
+            <Link href="/revision" className="text-link">Plan your revision →</Link>
+            <RequestError message={error} retry={retry} />
 
-            {loading ? (
+            {error ? null : loading ? (
                 <div className="skeleton" aria-label="Loading history" />
             ) : !data?.length ? (
                 <div className="empty">
-                    {error ? (
-                        "History could not be loaded."
-                    ) : (
-                        <>
-                            No practice attempts yet.{" "}
-                            <Link href="/exams" className="text-link">
-                                Browse exams
-                            </Link>{" "}
-                            to begin.
-                        </>
-                    )}
+                    No practice attempts yet. <Link href="/exams" className="text-link">Browse exams</Link> to begin.
                 </div>
             ) : (
                 <div className="activity-list">

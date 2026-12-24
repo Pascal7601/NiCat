@@ -95,7 +95,7 @@ export default function QuestionGenerator(){
       if(selected)await openJob(selected.id);
     }catch(e){setError(errText(e));}
   }
-  return <StaffFrame title="AI question generation" description="Draft source-grounded questions, validate evidence and publish only after academic review.">
+  return <StaffFrame title="Earlier generation jobs" description="This archive is for material submitted under the previous review process.">
     <div className={styles.stack}>
       {error&&<p className={styles.error} role="alert">{error}</p>}
       {message&&<p className={styles.success} role="status">{message}</p>}

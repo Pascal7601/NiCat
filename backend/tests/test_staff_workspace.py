@@ -19,6 +19,9 @@ RIGHTS_EVIDENCE = "Verified author ownership and explicit educational reuse perm
 def grant(user, app, *codenames):
     for code in codenames:
         user.user_permissions.add(Permission.objects.get(content_type__app_label=app, codename=code))
+    # These tests reuse the authenticated instance after adding permissions.
+    for key in ("_perm_cache", "_user_perm_cache", "_group_perm_cache"):
+        user.__dict__.pop(key, None)
 
 
 def as_user(user):
