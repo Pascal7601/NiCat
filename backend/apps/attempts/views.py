@@ -9,7 +9,8 @@ from rest_framework.response import Response
 from apps.exams.models import ExamVersion
 
 from .models import Attempt, AttemptQuestion, Grade, StudentResponse
-from .serializers import SaveResponseSerializer
+from .practice import MAX_COUNT, PoolShortage, catalogue, select_practice
+from .serializers import PracticeSerializer, SaveResponseSerializer
 from .services import AttemptConflict, save_response, start_attempt, submit_attempt
 
 
@@ -144,3 +145,24 @@ def history(request):
         }
         for a in attempts
     ])
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def practice_catalogue(request):
+    return Response({"units": catalogue(), "max_count": MAX_COUNT})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def practice_start(request):
+    serializer = PracticeSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    try:
+        attempt = select_practice(student=request.user, **serializer.validated_data)
+    except PoolShortage as exc:
+        return Response({"code": "insufficient_questions" if exc.available else "empty_pool",
+                         "available": exc.available, "message": str(exc)}, status=409)
+    except AttemptConflict as exc:
+        return safe_error(exc)
+    return Response(attempt_payload(attempt), status=status.HTTP_201_CREATED)
