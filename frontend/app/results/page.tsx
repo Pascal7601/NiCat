@@ -29,7 +29,7 @@ export default function Results() {
         <Shell section="results">
             <Heading
                 eyebrow="RESULTS & FEEDBACK"
-                title="Your examination history"
+                title="Your practice and exam history"
                 subtitle="Resume unfinished attempts and review submitted results."
             />
 
@@ -47,7 +47,7 @@ export default function Results() {
                 <div className="skeleton" aria-label="Loading history" />
             ) : !data?.length ? (
                 <div className="empty">
-                    No practice attempts yet. <Link href="/exams" className="text-link">Browse exams</Link> to begin.
+                    No attempts yet. <Link href="/practice" className="text-link">Start practice</Link> or <Link href="/exams" className="text-link">browse exams</Link>.
                 </div>
             ) : (
                 <div className="activity-list">

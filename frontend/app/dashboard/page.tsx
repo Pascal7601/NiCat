@@ -47,6 +47,7 @@ export default function Dashboard() {
         (item) => item.status === "in_progress",
     );
 
+    const resumingPractice = currentAttempt?.mode === "practice";
     const pendingCount = attempts.filter(
         (item) => item.status === "grading_pending",
     ).length;
@@ -103,7 +104,7 @@ export default function Dashboard() {
                 <div>
                     <h2>
                         {currentAttempt
-                            ? "You have an unfinished examination."
+                            ? resumingPractice ? "Continue your practice session." : "You have an unfinished examination."
                             : "Make the next CAT your best one."}
                     </h2>
 
@@ -122,11 +123,16 @@ export default function Dashboard() {
                         }
                     >
                         {currentAttempt
-                            ? "Resume examination"
+                            ? resumingPractice ? "Resume practice" : "Resume examination"
                             : "Browse practice exams"}
 
                         <ArrowRight size={17} aria-hidden="true" />
                     </Link>
+                    {!isDemo && !resumingPractice && (
+                        <Link className="button white" style={{ margin: "8px 0 0 8px" }} href="/practice">
+                            Untimed practice
+                        </Link>
+                    )}
                 </div>
 
                 <BookOpen size={76} strokeWidth={1.2} aria-hidden="true" />
@@ -188,8 +194,7 @@ export default function Dashboard() {
                 />
             ) : available.length === 0 ? (
                 <div className="empty">
-                    No practice exams are published yet. Approved questions enter the question bank first.
-                    They appear here when included in a published exam.
+                    No timed exams are published yet. <Link href="/practice" className="text-link">Check the practice bank</Link> for untimed questions.
                 </div>
             ) : (
                 <div className="unit-grid">
@@ -239,8 +244,7 @@ export default function Dashboard() {
                 />
             ) : attempts.length === 0 ? (
                 <div className="empty">
-                    Your practice history will appear here after you start an
-                    examination.
+                    Your history will appear here after you start practice or a timed exam.
                 </div>
             ) : (
                 <div className="card">

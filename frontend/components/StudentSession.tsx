@@ -12,7 +12,7 @@ export const useStudent = () => useContext(Profile);
 
 export default function StudentSession({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const protectedPage = /^\/(dashboard|exams|attempts|results|contribute|revision|review)(\/|$)/.test(
+  const protectedPage = /^\/(dashboard|practice|exams|attempts|results|contribute|revision|review)(\/|$)/.test(
     path,
   );
   if (isDemo || !protectedPage) return children;

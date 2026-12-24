@@ -52,6 +52,8 @@ export async function clientRequest<T>(
 }
 export const isDemo = process.env.NEXT_PUBLIC_NICAT_DEMO_MODE === "true";
 export const route = {
+    practiceCatalogue: "/api/nicat/practice/catalogue/",
+    practiceStart: "/api/nicat/practice/sessions/",
     exams: "/api/nicat/exams/",
     history: "/api/nicat/me/attempts/",
     me: "/api/nicat/me/",

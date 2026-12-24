@@ -9,6 +9,7 @@ import {
     ChartNoAxesColumnIncreasing,
     LayoutDashboard,
     NotebookPen,
+    Target,
     FileUp,
     GraduationCap,
 } from "lucide-react";
@@ -17,7 +18,7 @@ export function Shell({
     section,
     children,
 }: {
-    section: "dashboard" | "exams" | "results" | "review" | "documents" | "revision";
+    section: "dashboard" | "practice" | "exams" | "results" | "review" | "documents" | "revision";
     children: React.ReactNode;
 }) {
     const user = useStudent();
@@ -29,6 +30,7 @@ export function Shell({
             label: "Dashboard",
             icon: LayoutDashboard,
         },
+        { id: "practice", href: "/practice", label: "Practice", icon: Target },
         { id: "exams", href: "/exams", label: "Browse exams", icon: BookOpen },
         {
             id: "results",
