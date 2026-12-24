@@ -1,54 +1,38 @@
-# NiCat — Backend + Next.js Frontend v0.4
-[Current roadmap, baseline and recovery](docs/BASELINE.md) · [GitHub issues](https://github.com/Pascal7601/NiCat/issues)
+# NiCat
 
+NiCat helps MMU BBIT students prepare for exams using reviewed questions. Django and PostgreSQL handle academic content and grading. The Next.js interface supports document contributions, staff review, timed exams and results.
 
-**NiCat** is an independent Kenyan university examination-preparation platform, beginning with BBIT at Multimedia University of Kenya. **Development starter, not a production system.** Django REST Framework serves a Next.js-compatible, JWT-authenticated API. Django admin still uses Django session authentication. Architecture: modular monolith with eight domain apps and PostgreSQL as the required test/production database.
+[Current plan](docs/BASELINE.md) · [Journey checks and estimates](docs/JOURNEYS.md) · [GitHub issues](https://github.com/Pascal7601/NiCat/issues) · [Historical plans](docs/archive/roadmaps/)
 
-## v0.4 additions (extend v0.3; no domain model reset)
+## Current scope
 
-- Next.js 16 App Router student frontend with dashboard, exams, timed attempt, results, login and registration pages.
-- JWT browser-for-frontend API proxy with HTTP-only cookies, refresh rotation, exact-origin write protection and route allowlist.
-- Editable Figma file in Soramap: https://www.figma.com/design/ZFkfJTgyrnFm2pkEYXWOJW
-- See [frontend handoff](docs/FRONTEND_V0_4.md) for setup, known limitations and API/UI mappings.
+One independent reviewer can publish an eligible question to the bank. Students currently open published exams. Direct practice from the bank and immediate feedback are scheduled for M2 and M3. This is a development pilot.
 
-## What's new in v0.3
+## Development setup
 
-- **JWT authentication** using SimpleJWT (15-minute access, 7-day rotating refresh, blacklist-on-rotation, logout invalidation of refresh tokens).
-- **DSA pilot**: 12 source-traceable, independently authored questions on stacks, queues, searching, sorting, and trees. Total 20 marks; ten MCQs and two human-reviewed written items. Created as **draft by default**; explicit staff review gate for publishing.
-- **Next.js API contract**: new catalogue, exam-detail and filter routes; documented API schemas; `frontend-contract/nicat-api.ts` typed client.
-- **PostgreSQL gates**: concurrency test, JWT tests, seed/integration tests; CI and migration scripts set to fail if migrations were not committed and reviewed.
-- **Grading security**: answer explanations withheld while written marks remain pending.
-
-## Known verification limits
-
-**Passed in v0.4 artifact environment:** Python source compilation, four standalone grading tests, three route-policy tests, and TypeScript syntax parsing. Full TypeScript type checking was **not run** without installed Next/React packages. DSA question-data validation was part of v0.3 work.
-
-**Not passed / not executed here:** installing Django packages, generating and applying Django migration files, full pytest-django test suite, PostgreSQL locking tests, generating OpenAPI via DRF, Ruff and dependency audits. The environment has neither a reachable package index nor PostgreSQL/Docker. **Do not claim migration verification or Git commit from this package.** `docs/MIGRATIONS_AND_TESTS.md` explains how to complete these steps on WSL or CI.
-
-## WSL/Docker setup
-
-Requires Python 3.13, Docker Desktop with WSL integration, Git and network access for pip:
+1. Follow the [backend setup and PostgreSQL restore guide](docs/BACKEND_BASELINE.md). Use the committed migrations. For development keep the local database running, select config.settings.local and run the commands below from the repository root in the configured shell.
+2. Use a private upload directory outside the checkout. Consult the backend guide for worker settings, ClamAV and OCR. Keep credentials and real academic materials out of Git.
+3. Start the frontend in another shell using Node 22 and the committed npm lockfile.
 
 ```bash
-cp .env.example .env
-# Replace the local example secrets (especially DJANGO_SECRET_KEY and JWT_SIGNING_KEY).
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
-set -a; source .env; set +a
-docker compose up -d db
-bash scripts/bootstrap-migrations.sh   # Creates UNREVIEWED initial migrations
-# Review the generated files; do not commit blindly.
-bash scripts/verify-backend.sh       # Requires reviewed migrations and local PostgreSQL
-cd backend
-python manage.py createsuperuser
-python manage.py seed_dsa_pilot      # DRAFT only
-# Human academic review, then optionally:
-python manage.py seed_dsa_pilot --publish --reviewer-email reviewer@example.com
-python manage.py runserver
+export DJANGO_SETTINGS_MODULE=config.settings.local
+python backend/manage.py migrate --noinput
+python backend/manage.py createsuperuser
+python backend/manage.py seed_dsa_pilot
+python backend/manage.py runserver 127.0.0.1:8000
 ```
 
-Check API schema at `http://127.0.0.1:8000/api/v1/docs/` and health at `/health/`.
+The seed creates a draft. Follow the [DSA pilot guide](docs/DSA_PILOT.md) before publishing reviewed content.
+
+```bash
+cd frontend
+npm ci
+export NICAT_API_URL=http://127.0.0.1:8000/api/v1
+export NICAT_APP_ORIGIN=http://localhost:3000
+npm run dev
+```
+
+Open [NiCat](http://localhost:3000) at the configured origin. Check [API health](http://127.0.0.1:8000/health/) and [API docs](http://127.0.0.1:8000/api/v1/docs/). Schema coverage is tracked in [#29](https://github.com/Pascal7601/NiCat/issues/29).
 
 ## JWT API usage
 

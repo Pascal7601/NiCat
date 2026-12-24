@@ -1,0 +1,46 @@
+# Student and staff baseline
+
+Observed on 24 December 2026 at bf7b871, with synthetic records in disposable PostgreSQL 16, Django local settings, the production Next.js build and Chromium 158 on loopback. The DSA pilot was enabled only in the disposable database. Demo mode was off.
+
+## Findings
+
+| Journey | Observed outcome | Follow-up |
+| --- | --- | --- |
+| Registration and exam | A new student signed in, started a timed exam, saved a choice, reloaded it, submitted and viewed results. The access cookie was HttpOnly. | Preserve this path through #11–#17. |
+| Written grading | A student could not open marking. An independent staff account marked question 11. The student saw a pending result before grading and final feedback after reload. The result response excluded the private rationale. | Keep the regression test in #19. |
+| Upload | A synthetic TXT submission returned 201 and appeared in history. With no ClamAV daemon, the worker reported scanner_error. A simulated clean scan allowed retry. | #8 must verify a live scanner, actual PDF extraction and recovery. |
+| Review | Mock drafts could not be approved. With the scan and generation functions replaced by deterministic test doubles, a review-only staff user published a synthetic MCQ. An administrator saw it in the bank. Student history showed one published question. | #9 and #10 cover queue consolidation and per-question topic correction. |
+| Practice | The catalogue still showed only the original exam after approval. This matches current publication rules. | #12 and #13 must make eligible questions directly usable. |
+| Role boundaries | Student requests to staff overview returned 403 with a visible explanation. A reviewer with only question-review permission had no bank or marking access. An administrator could open both. | No unexpected grants observed. Keep the distinct permissions. |
+
+## Route inventory
+
+No blank screen or uncaught page error appeared in the 25 role and route checks below. These were navigation checks with a small dataset. They do not cover every action or deployment configuration.
+
+- Student (9) — /dashboard, /exams, /results, /revision, /contribute, /contribute/documents, /staff, /staff/review-questions and /review. The contribution shortcut opened the paste form.
+- Administrator (11) — /staff, its review-questions, questions, documents, contributions, sources, generate, past-papers, tutor and followups pages, plus /review. Tutor and follow-ups displayed disabled states.
+- Question reviewer (5) — /staff, /staff/review-questions, /staff/questions, /staff/documents and /review.
+
+The documents, contributions, generate and past-papers staff bookmarks redirect to the same active queue. Four additional archive checks used ?archive=1. Documents, contributions and generation exposed the older tools. The disabled past-paper archive misreported a role restriction (#32). Keep historical records reachable while simplifying navigation (#9 and #21).
+
+## Repeat the tests
+
+Use a fresh disposable database with the DSA pilot, staff workspace enabled and an independent test marker with attempts.review_written_answers. Do not use production credentials. Configure NICAT_E2E_REVIEWER_EMAIL and NICAT_E2E_REVIEWER_PASSWORD privately in the test shell. The new test expects the pilot's question 11 to be written. It uses a unique synthetic answer to select the intended review card. Keep traces local because they may include credentials.
+
+With Django running, from frontend run npm ci, npx playwright install chromium and then:
+
+```bash
+NICAT_E2E_DATABASE_ISOLATED=yes npm run test:e2e
+```
+
+Four browser tests passed, including the automated login accessibility scan and mobile overflow check. This run used a temporary Playwright configuration pointing at an already running build and an available Chromium executable. The route sweep and upload steps above were separate exploratory checks. The 44 focused backend tests passed using config.settings.test and PostgreSQL:
+
+```bash
+DJANGO_SETTINGS_MODULE=config.settings.test pytest -q backend/tests/test_{upload_review,workspace_navigation,reviewer_workflow,document_intake,past_papers,question_generation,staff_workspace}.py
+```
+
+## Release decision and estimates
+
+Proceed to M1. Hold off on inviting beta students until live upload processing and recovery (#8), usable practice (#12–#17), pilot coverage (#24) and release checks (#25–#26) pass. No live AI calls, live malware scan, production files or production database were used. The OpenAPI gaps in #29 remain open.
+
+Budget 13–20 hours for M1 including 1–2 hours for #32. M2–M6 retain 70–103 hours combined. That leaves 83–123 engineering hours, about 9–16 weeks at 8–10 hours per week. Revisit the estimate after live processing tests. Content preparation, external service availability and participant scheduling are separate.
