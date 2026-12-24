@@ -390,3 +390,19 @@ def test_approval_revalidates_answer_even_if_stored_flags_are_empty(flow, change
     GeneratedQuestionCandidate.objects.update(validation_errors=[], **change)
     assert action(reviewer, GeneratedQuestionCandidate.objects.get().pk, "approve").status_code == 409
     assert not QuestionRevision.objects.exists()
+
+
+def test_withdrawing_upload_removes_question_from_future_practice(flow):
+    student, reviewer, *_ = flow
+    pk = upload(flow).data["id"]
+    call_command("nicat_process_uploads", once=True)
+    draft = GeneratedQuestionCandidate.objects.get()
+    assert action(reviewer, draft.pk, "approve").status_code == 200
+    start = "/api/v1/practice/sessions/"
+    payload = {"unit_id": str(draft.job.document.unit_id), "count": 1}
+    first = student.post(start, payload, format="json")
+    assert first.status_code == 201, first.data
+    assert first.data["questions"][0]["prompt"] == STEM
+    assert student.post(f"{URL}{pk}/withdraw/").status_code == 200
+    assert student.get("/api/v1/practice/catalogue/").data["units"] == []
+    assert student.post(start, payload, format="json").data["code"] == "empty_pool"

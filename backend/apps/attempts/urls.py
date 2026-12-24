@@ -3,6 +3,8 @@ from django.urls import path
 from . import review_views, views
 
 urlpatterns = [
+    path("practice/catalogue/", views.practice_catalogue, name="practice-catalogue"),
+    path("practice/sessions/", views.practice_start, name="practice-start"),
     path("review/pending/", review_views.review_queue, name="review-pending"),
     path("review/grade-items/<uuid:item_id>/mark/", review_views.first_review, name="review-grade-mark"),
     path("review/grade-items/<uuid:item_id>/correct/", review_views.correction, name="review-grade-correct"),

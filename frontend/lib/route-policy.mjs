@@ -4,6 +4,7 @@ const U = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 export const ALLOWED = {
     GET: [
+        /^\/practice\/catalogue\/$/,
         /^\/me\/$/,
         /^\/me\/attempts\/$/,
         /^\/programmes\/$/,
@@ -20,6 +21,7 @@ export const ALLOWED = {
     ],
 
     POST: [
+        /^\/practice\/sessions\/$/,
         new RegExp(`^/exams/${U}/attempts/$`),
         new RegExp(`^/attempts/${U}/submit/$`),
 

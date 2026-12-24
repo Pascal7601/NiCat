@@ -78,3 +78,17 @@ Both modes use the existing owner-only detail, save, submit, result and history 
 Back up the database before deployment. Apply `python backend/manage.py migrate` before serving the updated application. Migration `attempts.0003_practice_sessions` classifies existing records as exams without changing their IDs or deadlines. Before any practice data exists, reverse with `python backend/manage.py migrate attempts 0002`. Once practice exists, preserve the expanded schema and roll forward. The old schema requires exam versions and deadlines on every row.
 
 Run `DJANGO_SETTINGS_MODULE=config.settings.test pytest -q backend/tests/test_practice_sessions.py backend/tests/test_api.py` against disposable PostgreSQL. The migration test inserts an exam under the previous schema, migrates forward and checks the same owner, version, start time and deadline. The lifecycle tests simulate later bank changes and verify frozen grading after resume.
+
+## Bank selection (#12)
+
+The authenticated practice launcher can use these Django routes. The Next.js proxy exposes the same paths under `/api/nicat/` instead of `/api/v1/`.
+
+- `GET /api/v1/practice/catalogue/` returns `max_count` and available `units`. Each unit includes its ID, title, distinct question count and topics with their own IDs, titles and counts. A repeated prompt across topics counts once in the unit total. Empty units are omitted.
+- `POST /api/v1/practice/sessions/` accepts `unit_id`, optional `topic_id` and an integer `count` from 1 to 50. A topic selects that exact topic. On success the API returns 201 and the normal untimed attempt payload. Use its ID to resume through the existing attempt routes.
+- A mismatched topic, invalid count or extra field returns 400. A 409 with `empty_pool` or `insufficient_questions` reports `available` and creates no attempt. Offer a smaller count or another filter. On `attempt_conflict`, refresh availability.
+
+Only the latest published revision of an active question can enter practice. It must be a reviewed single-choice question with positive marks, a prompt, an explanation, distinct nonempty options and exactly one correct answer. Referenced materials require allowed rights. Imported questions require a completed non-mock job and a clean, active, permitted upload. Withdrawing an upload excludes it from new sessions. Existing attempts retain their frozen records.
+
+Until there is an explicit sharing policy, linking a question to any exam reserves the entire question for exams, including draft exams. Practice also excludes copies of exam prompts after case and whitespace normalization. A unit populated only by exam questions can therefore have zero practice questions. Review and publish separate bank questions to populate it.
+
+Run `DJANGO_SETTINGS_MODULE=config.settings.test pytest -q backend/tests/test_practice_bank.py backend/tests/test_upload_review.py backend/tests/test_practice_sessions.py` with disposable PostgreSQL. The tests cover selection, withdrawal, answer privacy, empty pools, changed availability and resume.
