@@ -2,11 +2,12 @@
 from unittest.mock import Mock
 
 import pytest
+from apps.academics.models import Topic, Unit
 from apps.document_intake.models import DocumentSubmission
 from apps.document_intake.services import process_one
 from apps.question_generation.models import GeneratedQuestionCandidate, QuestionGenerationJob
 from apps.question_generation.provider import GenerationProviderError
-from apps.question_generation.services import process_job
+from apps.question_generation.services import process_job, review_version
 from apps.questions.models import QuestionRevision
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -46,8 +47,12 @@ def upload(flow, text=TEXT, **extra):
     return student.post(URL, fields, format="multipart")
 
 
-def action(client, pk, decision):
-    return client.post(f"{API}candidates/{pk}/action/", {"action": decision}, format="json")
+def action(client, pk, decision, **overrides):
+    payload = {"action": decision}
+    if decision == "approve":
+        draft = GeneratedQuestionCandidate.objects.get(pk=pk)
+        payload.update(topic_id=str(draft.job.topic_id), review_version=review_version(draft), review_confirmed=True)
+    return client.post(f"{API}candidates/{pk}/action/", {**payload, **overrides}, format="json")
 
 
 def test_one_reviewer_can_publish_without_any_preliminary_approval(flow):
@@ -324,4 +329,64 @@ def test_staff_without_review_permission_cannot_act(flow, intake):
     for decision in ("approve", "reject"):
         assert action(staff, draft.pk, decision).status_code == 403
     assert not draft.events.exists()
+    assert not QuestionRevision.objects.exists()
+
+
+def test_one_upload_publishes_each_answer_under_its_own_topic(flow, intake):
+    _, reviewer, _, _, provider = flow
+    unit = intake[5]
+    queues = Topic.objects.create(unit=unit, title="Queues")
+    stacks = Topic.objects.create(unit=unit, title="Stacks")
+    other = Topic.objects.create(unit=Unit.objects.create(title="Other", slug="other-test"), title="Other")
+    provider.return_value = [MCQ, dict(
+        MCQ, prompt="Which data structure removes the newest item first?", correct_index=1,
+        explanation="A stack removes the newest item first.", evidence_quote="A stack removes the newest item first.",
+    )]
+    upload(flow)
+    call_command("nicat_process_uploads", once=True)
+    first, second = reviewer.get(API + "inbox/").data["items"]
+    choices = {item["id"] for item in first["topics"]}
+    assert {str(queues.pk), str(stacks.pk)} <= choices
+    assert str(other.pk) not in choices
+    assert action(reviewer, first["id"], "approve", topic_id=str(other.pk)).status_code == 409
+    assert action(reviewer, first["id"], "approve", review_confirmed=False).status_code == 409
+    url = f"{API}candidates/{first['id']}/action/"
+    assert reviewer.post(url, {"action": "approve"}, format="json").status_code == 409
+    assert not QuestionRevision.objects.exists()
+    for item, topic, answer in [(first, queues, "Queue"), (second, stacks, "Stack")]:
+        response = reviewer.post(f"{API}candidates/{item['id']}/action/", {
+            "action": "approve", "topic_id": str(topic.pk),
+            "review_confirmed": True, "review_version": item["review_version"],
+        }, format="json")
+        assert response.status_code == 200, response.data
+        rev = QuestionRevision.objects.get(pk=response.data["bank_revision_id"])
+        assert rev.question.topic == topic
+        assert rev.options.get(is_correct=True).text == answer
+        assert rev.explanation == item["explanation"]
+        assert str(topic.pk) in rev.generation_candidate.events.get(action="approve").note
+    assert QuestionRevision.objects.count() == 2
+    assert QuestionGenerationJob.objects.get().topic.title == "General revision"
+
+
+def test_changed_answer_or_missing_permission_prevents_publication(flow):
+    _, reviewer, *_ = flow
+    upload(flow, document_type="licensed_notes", rights_basis="permission", rights_evidence="Course licence")
+    call_command("nicat_process_uploads", once=True)
+    item = reviewer.get(API + "inbox/").data["items"][0]
+    pk = item["id"]
+    updated = dict(MCQ, explanation="Queues remove the oldest entry before newer entries.")
+    assert reviewer.post(f"{API}candidates/{pk}/edit/", updated, format="json").status_code == 200
+    assert action(reviewer, pk, "approve", review_version=item["review_version"]).status_code == 409
+    DocumentSubmission.objects.update(rights_evidence="")
+    assert action(reviewer, pk, "approve").status_code == 409
+    assert not QuestionRevision.objects.exists()
+
+
+@pytest.mark.parametrize("change", [{"explanation": ""}, {"options": ["A", "a", "B", "C"]}])
+def test_approval_revalidates_answer_even_if_stored_flags_are_empty(flow, change):
+    _, reviewer, *_ = flow
+    upload(flow)
+    call_command("nicat_process_uploads", once=True)
+    GeneratedQuestionCandidate.objects.update(validation_errors=[], **change)
+    assert action(reviewer, GeneratedQuestionCandidate.objects.get().pk, "approve").status_code == 409
     assert not QuestionRevision.objects.exists()

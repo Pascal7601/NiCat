@@ -54,3 +54,13 @@ Open `/staff/review-questions` as an independent staff member with `question_gen
 - Refresh if another reviewer has decided a draft or the student withdrew the source. The API checks permissions, reviewer independence, job completion and source state on each action.
 
 Run `DJANGO_SETTINGS_MODULE=config.settings.test pytest -q backend/tests/test_upload_review.py` against a disposable database. Check the 21-draft case, withdrawn and self-submitted uploads, and the edit, approval, import and rejection events. The frontend route tests run with `npm run test:contract` in `frontend`.
+
+### Confirm each question before publication (#10)
+
+On a student draft, read the source details and permission evidence. Check the suggested answer and explanation against the source. For multiple choice, inspect all four options and the correct choice. For written questions, inspect the rubric and marks. Edit mistakes or reject the draft if permission or accuracy cannot be established.
+
+Choose the question's topic within its unit. A single available topic is preselected. Changing the topic clears confirmation. Confirm the checks and publish. The bank stores the topic on that question only. The generation job and sibling drafts retain their original topic. The approval event records the selected topic and reviewer confirmation.
+
+Upload approvals now require `topic_id`, `review_confirmed: true` and the current inbox item's `review_version` in the candidate action request. Deploy the API and review page together. Refresh an older open tab before approving. If the draft or its permission details changed, inspect the new version before confirming again. Existing manual generation jobs keep their previous approval process.
+
+The regression test `test_one_upload_publishes_each_answer_under_its_own_topic` submits one synthetic upload and verifies two bank revisions under Queues and Stacks, including the correct options, explanations and approval events.

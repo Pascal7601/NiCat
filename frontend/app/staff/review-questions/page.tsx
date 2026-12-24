@@ -15,6 +15,9 @@ type Draft = {
   material: string;
   owner: string;
   permission: string;
+  rights_basis: string;
+  review_version: string;
+  topics: { id: string; title: string }[];
   kind: 'mcq' | 'short' | 'essay';
   prompt: string;
   explanation: string;
@@ -70,6 +73,55 @@ function PaperText({ text, onUse }: { text: string; onUse: (question: string) =>
   );
 }
 
+function PublicationCheck({ question, disabled, publish }: {
+  question: Draft;
+  disabled: boolean;
+  publish: (topic: string) => void;
+}) {
+  const [topic, setTopic] = useState(question.topics.length === 1 ? question.topics[0].id : '');
+  const [confirmed, setConfirmed] = useState(false);
+  return (
+    <div className={styles.form}>
+      <label>
+        Question topic
+        <select
+          className="field"
+          style={{ minWidth: 0, width: '100%' }}
+          value={topic}
+          disabled={disabled}
+          onChange={(event) => {
+            setTopic(event.target.value);
+            setConfirmed(false);
+          }}
+        >
+          <option value="" disabled>Choose a topic in {question.unit}</option>
+          {question.topics.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+        </select>
+      </label>
+      <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+        <input
+          type="checkbox"
+          disabled={disabled || !topic}
+          checked={confirmed}
+          onChange={(event) => setConfirmed(event.target.checked)}
+        />
+        {question.kind === 'mcq'
+          ? 'I checked the options, correct answer, explanation and permission to publish.'
+          : 'I checked the marking rubric, explanation and permission to publish.'}
+      </label>
+      <div>
+        <button
+          className="button"
+          disabled={disabled || !topic || !confirmed}
+          onClick={() => publish(topic)}
+        >
+          {question.paper?.excerpt ? 'Confirm match & publish' : 'Approve & publish'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function ReviewQuestions() {
   const { permissions } = useOverview();
   const [queue, setQueue] = useState<Inbox>();
@@ -100,7 +152,7 @@ export default function ReviewQuestions() {
     return () => window.clearInterval(timer);
   }, [queue, busy, editing, error]);
 
-  async function decide(q: Draft, action: 'approve' | 'reject' | 'edit') {
+  async function decide(q: Draft, action: 'approve' | 'reject' | 'edit', topic?: string) {
     setBusy(true);
     setError('');
     setMessage('');
@@ -108,8 +160,14 @@ export default function ReviewQuestions() {
     const body =
       action === 'edit'
         ? { prompt, kind, options, correct_index, explanation, rubric, evidence_quote }
-        : action === 'approve' && q.paper?.excerpt
-          ? { action, confirmed_excerpt: q.paper.excerpt }
+        : action === 'approve'
+          ? {
+              action,
+              confirmed_excerpt: q.paper?.excerpt || undefined,
+              topic_id: topic,
+              review_confirmed: true,
+              review_version: q.review_version,
+            }
           : { action };
     try {
       await clientRequest(root + 'candidates/' + q.id + (action === 'edit' ? '/edit/' : '/action/'), {
@@ -240,7 +298,7 @@ export default function ReviewQuestions() {
                 <span className={styles.pill}>{mcq ? 'Multiple choice' : 'Written answer'}</span>
               </div>
               <p className="muted tiny">
-                {q.material} · {q.owner} {q.permission && ' · ' + q.permission}
+                {q.material} · {q.owner} · {q.rights_basis} {q.permission && ' · ' + q.permission}
               </p>
               {errors.length > 0 && (
                 <p className={styles.error}>{errors.join(', ').replaceAll('_', ' ')}</p>
@@ -469,14 +527,17 @@ export default function ReviewQuestions() {
                     </ul>
                   )}
                   {!q.paper && <blockquote>{q.evidence_quote}</blockquote>}
+                  {q.provider === 'mock' ? (
+                    <p className="muted">Test draft. Only rejection is available.</p>
+                  ) : (
+                    <PublicationCheck
+                      key={q.review_version}
+                      question={q}
+                      disabled={busy || !!editing || blocked}
+                      publish={(topic) => void decide(q, 'approve', topic)}
+                    />
+                  )}
                   <div className={styles.actions}>
-                    <button
-                      className="button"
-                      disabled={busy || !!editing || q.provider === 'mock' || blocked}
-                      onClick={() => void decide(q, 'approve')}
-                    >
-                      {excerpt ? 'Confirm match & publish' : 'Approve & publish'}
-                    </button>
                     <button
                       className="button ghost"
                       disabled={busy || !!editing || q.provider === 'mock'}

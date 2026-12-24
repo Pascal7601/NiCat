@@ -1,5 +1,6 @@
 """The sole authoritative boundary for generation, review and safe bank import."""
 import hashlib
+import json
 import re
 from decimal import Decimal
 from difflib import SequenceMatcher
@@ -370,8 +371,40 @@ def edit_candidate(*, candidate_id, actor, values, note):
     return candidate
 
 
+def review_version(candidate):
+    """Bind confirmation to the answer and permission details the reviewer saw."""
+    doc = candidate.job.document
+    snapshot = [
+        str(candidate.pk), candidate.prompt, candidate.kind, candidate.options, candidate.correct_index,
+        candidate.rubric, candidate.explanation, candidate.evidence_quote, str(doc.unit_id),
+        doc.document_type, doc.author_or_owner, doc.rights_basis, doc.rights_evidence,
+    ]
+    return text_hash(json.dumps(snapshot, sort_keys=True))
+
+
+def _publication_topic(candidate, topic_id, confirmed, version):
+    doc = candidate.job.document
+    if not confirmed or not topic_id:
+        raise GenerationConflict("Choose a topic and confirm the answer, explanation and publication rights.")
+    if version != review_version(candidate):
+        raise GenerationConflict("Review details changed. Refresh and check this question again.")
+    own = doc.document_type == doc.DocumentType.OWN_NOTES
+    if own:
+        allowed = doc.rights_basis == doc.RightsBasis.AUTHOR
+    else:
+        allowed = (doc.rights_basis in (doc.RightsBasis.PERMISSION, doc.RightsBasis.LICENSE)
+                   and doc.rights_evidence.strip())
+    if not allowed:
+        raise GenerationConflict("The upload needs valid publication permission.")
+    topic = Topic.objects.select_for_update().filter(pk=topic_id, unit_id=doc.unit_id).first()
+    if not topic:
+        raise GenerationConflict("Choose a topic in the uploaded document's unit.")
+    return topic
+
+
 @transaction.atomic
-def review_candidate(*, candidate_id, actor, action, note, confirmed_excerpt=""):
+def review_candidate(*, candidate_id, actor, action, note, confirmed_excerpt="",
+                     topic_id=None, review_confirmed=False, version=""):
     candidate = _review_draft(candidate_id, actor)
     if not candidate.job.document.ai_consent_provider and len((note or '').strip()) < 25:
         raise GenerationConflict('Explain your academic decision (25+ characters)')
@@ -379,6 +412,9 @@ def review_candidate(*, candidate_id, actor, action, note, confirmed_excerpt="")
         check_source(candidate.job)
         if candidate.job.provider == 'mock' or 'mock_test_data' in candidate.validation_errors:
             raise GenerationConflict('Mock-generated candidates are never publishable')
+        if candidate.job.document.ai_consent_provider:
+            topic = _publication_topic(candidate, topic_id, review_confirmed, version)
+            note = f"Confirmed answer, explanation and publication rights. Topic {topic.title} ({topic.pk}). " + note
         values = {key: getattr(candidate, key) for key in (
             "prompt", "kind", "options", "correct_index", "explanation", "rubric", "evidence_quote")}
         problems = set(candidate.validation_errors) | set(_validate(candidate.job, values))
@@ -415,7 +451,7 @@ def review_candidate(*, candidate_id, actor, action, note, confirmed_excerpt="")
     QuestionGenerationEvent.objects.create(candidate=candidate,actor=actor,action=action,note=note.strip())
     if action == "approve" and candidate.job.document.ai_consent_provider:
         # Review and publication commit together, or leave the draft unchanged.
-        _publish(candidate, actor)
+        _publish(candidate, actor, topic)
     return candidate
 
 
@@ -442,10 +478,10 @@ def import_candidate(*, candidate_id, actor):
             raise GenerationConflict('Invalid candidate data')
         if QuestionRevision.objects.filter(prompt__iexact=candidate.prompt).exists():
             raise GenerationConflict('Question prompt already exists in the question bank')
-        return _publish(candidate, actor)
+        return _publish(candidate, actor, job.topic)
 
 
-def _publish(candidate, actor):
+def _publish(candidate, actor, topic):
     """Called only after the locked candidate has passed review and validation."""
     doc = candidate.job.document
     mcq = candidate.kind == "mcq"
@@ -470,7 +506,7 @@ def _publish(candidate, actor):
             excerpt_fingerprint=fingerprint(candidate.evidence_quote),
         )
     revision = QuestionRevision.objects.create(
-        question=Question.objects.create(topic=candidate.job.topic), number=1,
+        question=Question.objects.create(topic=topic), number=1,
         kind=QuestionRevision.Kind.SINGLE_CHOICE if mcq else QuestionRevision.Kind.WRITTEN,
         provenance=provenance, source_reference=reference,
         prompt=candidate.prompt, explanation=candidate.explanation,
