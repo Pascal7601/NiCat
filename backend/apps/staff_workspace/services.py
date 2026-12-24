@@ -3,10 +3,11 @@
 Approval/publication operations for other domains MUST call their original services.
 """
 from django.conf import settings
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 
 from apps.resources.models import SourceDocument
+
 from .models import SourceRightsDecision
 
 

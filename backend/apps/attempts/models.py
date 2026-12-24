@@ -1,7 +1,9 @@
 """Attempt snapshots are durable and contain private server-only answer keys."""
 from django.db import models
+
 from apps.academics.models import UUIDModel
 from apps.exams.models import ExamVersion
+
 
 class Attempt(UUIDModel):
     class State(models.TextChoices):

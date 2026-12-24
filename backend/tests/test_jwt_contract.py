@@ -1,8 +1,8 @@
 """JWT contract and revocation tests; intended for PostgreSQL-backed pytest-django."""
 import pytest
+from apps.accounts.models import User
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
-from apps.accounts.models import User
 
 
 @pytest.mark.django_db

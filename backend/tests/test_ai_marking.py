@@ -3,15 +3,14 @@ from decimal import Decimal
 from unittest.mock import patch
 
 import pytest
-from django.test import override_settings
-from rest_framework.test import APIClient
-
 from apps.ai_tutor.models import AIMarkingSuggestion
 from apps.ai_tutor.provider import AIProviderError
 from apps.ai_tutor.services import validate_proposal
 from apps.attempts.models import GradeItem
-from .test_reviewer_workflow import reviewed_written_exam
+from django.test import override_settings
+from rest_framework.test import APIClient
 
+from .test_reviewer_workflow import reviewed_written_exam_fixture  # noqa: F401 - shared pytest fixture
 
 FAKE_AI = {
     "criterion_scores": [{

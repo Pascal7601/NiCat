@@ -1,7 +1,9 @@
 """Email-first identity; must be set as AUTH_USER_MODEL before first migrate."""
 import uuid
+
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
+
 
 class UserManager(BaseUserManager):
     use_in_migrations = True

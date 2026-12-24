@@ -2,15 +2,15 @@
 from unittest.mock import patch
 
 import pytest
-from django.test import override_settings
-from rest_framework.test import APIClient
-
 from apps.resources.models import SourceDocument
 from apps.study_coach.models import TutorDailyBudget, TutorFollowUp
 from apps.study_coach.services import CoachConflict, publish_followup
 from apps.study_tutor.services import make_draft, publish_explanation
-from .test_reviewer_workflow import reviewed_written_exam
-from .test_study_tutor import tutor_setup, _fake, _finish_marking
+from django.test import override_settings
+from rest_framework.test import APIClient
+
+from .test_reviewer_workflow import reviewed_written_exam_fixture  # noqa: F401 - shared pytest fixture
+from .test_study_tutor import _fake, _finish_marking, tutor_setup_fixture  # noqa: F401
 
 
 @pytest.fixture
@@ -87,8 +87,8 @@ def test_only_human_review_can_publish_and_revocation_hides_answer(coach_setup):
 def test_owner_checks_and_strict_student_quota(coach_setup):
     student_api, reviewer, student, grade_item, document, excerpt, url = coach_setup
 
-    from django.contrib.auth import get_user_model
     from apps.attempts.models import Attempt
+    from django.contrib.auth import get_user_model
 
     User = get_user_model()
 

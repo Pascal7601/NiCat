@@ -1,5 +1,6 @@
 from django.urls import path
-from . import views, question_browser
+
+from . import question_browser, views
 
 urlpatterns = [
     path("staff/overview/", views.overview),

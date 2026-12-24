@@ -1,6 +1,6 @@
 """Pure extraction tests; runnable without Django by loading the standalone parser."""
-from pathlib import Path
 import importlib.util
+from pathlib import Path
 
 FILE = Path(__file__).resolve().parents[1] / 'apps' / 'past_papers' / 'extraction.py'
 spec = importlib.util.spec_from_file_location('nicat_paper_extraction', FILE)

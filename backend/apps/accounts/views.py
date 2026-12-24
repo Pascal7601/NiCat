@@ -5,9 +5,11 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
-from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
-from .serializers import ProfileSerializer, RegisterSerializer, LogoutSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from .serializers import LogoutSerializer, ProfileSerializer, RegisterSerializer
+
 
 class RegistrationThrottle(AnonRateThrottle):
     scope = "auth_register"

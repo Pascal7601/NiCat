@@ -1,4 +1,6 @@
 from django.contrib import admin
-from .models import University, Programme, CurriculumVersion, Unit, CurriculumUnit, Topic
+
+from .models import CurriculumUnit, CurriculumVersion, Programme, Topic, Unit, University
+
 for model in (University, Programme, CurriculumVersion, Unit, CurriculumUnit, Topic):
     admin.site.register(model)

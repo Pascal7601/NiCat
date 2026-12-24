@@ -4,7 +4,11 @@ from django.core.exceptions import PermissionDenied, ValidationError
 
 from .models import SourceExcerpt, TutorExplanation
 from .services import (
-    TutorConflict, approve_excerpt, publish_explanation, withdraw_excerpt, withdraw_explanation,
+    TutorConflict,
+    approve_excerpt,
+    publish_explanation,
+    withdraw_excerpt,
+    withdraw_explanation,
 )
 
 

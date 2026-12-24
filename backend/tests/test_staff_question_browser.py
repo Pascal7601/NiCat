@@ -2,14 +2,14 @@
 from decimal import Decimal
 
 import pytest
-from django.test import override_settings
-
 from apps.academics.models import CurriculumUnit, CurriculumVersion, Programme, Topic, Unit, University
 from apps.questions.models import ChoiceOption, Question, QuestionRevision
 from apps.resources.models import SourceDocument
 from apps.study_tutor.models import SourceExcerpt
 from apps.study_tutor.services import approve_excerpt
-from .test_staff_workspace import as_user, grant, users  # noqa: F401 - shared fixture
+from django.test import override_settings
+
+from .test_staff_workspace import as_user, grant, users_fixture  # noqa: F401 - shared fixture
 
 ENDPOINT = "/api/v1/staff/questions/search/"
 

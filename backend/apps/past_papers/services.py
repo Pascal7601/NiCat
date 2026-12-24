@@ -2,9 +2,9 @@
 
 All content remains private. Never trust a front-end eligibility label.
 """
-import hashlib
-from difflib import SequenceMatcher
+import logging
 from decimal import Decimal
+from difflib import SequenceMatcher
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
@@ -14,13 +14,12 @@ from django.utils import timezone
 from apps.academics.models import Topic
 from apps.document_intake.models import DocumentSubmission
 from apps.question_generation.models import ExternalSourceAuthorization
+from apps.question_generation.provider import GenerationProviderError, generate_questions
 from apps.question_generation.services import text_hash
 from apps.question_generation.validation import normalize, validate_candidate
-from apps.question_generation.provider import GenerationProviderError, generate_questions
-from .extraction import suggest_question_chunks
-from .models import PaperQuestionDraft, PaperReviewEvent, PaperVariationJob, PaperVariationCandidate
-import logging
 
+from .extraction import suggest_question_chunks
+from .models import PaperQuestionDraft, PaperReviewEvent, PaperVariationCandidate, PaperVariationJob
 
 logger = logging.getLogger(__name__)
 

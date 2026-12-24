@@ -2,18 +2,17 @@
 from unittest.mock import Mock
 
 import pytest
-from django.contrib.auth.models import Permission
-from django.core.management import call_command
-from django.core.files.uploadedfile import SimpleUploadedFile
-
 from apps.document_intake.models import DocumentSubmission
 from apps.document_intake.services import process_one
 from apps.question_generation.models import GeneratedQuestionCandidate, QuestionGenerationJob
 from apps.question_generation.provider import GenerationProviderError
 from apps.question_generation.services import process_job
 from apps.questions.models import QuestionRevision
+from django.contrib.auth.models import Permission
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 
-from .test_document_intake import URL, as_user, intake  # noqa: F401
+from .test_document_intake import URL, as_user, intake_fixture  # noqa: F401
 
 API = "/api/v1/question-generation/"
 STEM = "Which data structure removes the oldest item first?"
@@ -23,8 +22,8 @@ MCQ = dict(kind="mcq", prompt=STEM, options=["Queue", "Stack", "Tree", "Set"], c
            explanation="A queue serves the item that arrived first.", evidence_quote=QUOTE, rubric=[])
 
 
-@pytest.fixture
-def flow(intake, settings, monkeypatch):
+@pytest.fixture(name="flow")
+def flow_fixture(intake, settings, monkeypatch):
     owner, other, _, _, _, _, data, directory = intake
     other.is_staff = True
     other.save()
@@ -211,8 +210,9 @@ def test_student_with_staff_access_cannot_approve_own_upload(flow):
 
 def test_gemini_gets_the_extraction_prompt_and_full_source(flow, monkeypatch):
     import json
-    from google import genai
+
     from apps.question_generation.provider import generate_questions
+    from google import genai
 
     client = Mock()
     client.models.generate_content.return_value.text = json.dumps({"questions": [MCQ]})

@@ -1,5 +1,7 @@
 from django.urls import path
-from .views import ProgrammeList, ProgrammeCurricula, CurriculumUnits, UnitTopics
+
+from .views import CurriculumUnits, ProgrammeCurricula, ProgrammeList, UnitTopics
+
 urlpatterns = [
     path("programmes/", ProgrammeList.as_view(), name="programmes"),
     path("programmes/<uuid:programme_id>/curricula/", ProgrammeCurricula.as_view(), name="programme-curricula"),

@@ -2,18 +2,17 @@
 from decimal import Decimal
 
 import pytest
+from apps.academics.models import Topic, Unit
+from apps.accounts.models import User
+from apps.attempts.models import Attempt, Grade, GradeItem, GradingEvent
+from apps.exams.models import ExamQuestion, ExamTemplate, ExamVersion
+from apps.questions.models import Question, QuestionRevision, RubricCriterion
 from django.contrib.auth.models import Permission
 from rest_framework.test import APIClient
 
-from apps.academics.models import Topic, Unit
-from apps.attempts.models import Attempt, Grade, GradeItem, GradingEvent
-from apps.accounts.models import User
-from apps.exams.models import ExamQuestion, ExamTemplate, ExamVersion
-from apps.questions.models import Question, QuestionRevision, RubricCriterion
 
-
-@pytest.fixture
-def reviewed_written_exam(db):
+@pytest.fixture(name="reviewed_written_exam")
+def reviewed_written_exam_fixture(db):
     reviewer = User.objects.create_user("marker@example.test", "SafeTestPassword@119", is_staff=True)
     corrector = User.objects.create_user("corrector@example.test", "SafeTestPassword@120", is_staff=True)
     outsider = User.objects.create_user("student@example.test", "SafeTestPassword@121")
@@ -59,7 +58,8 @@ def test_marking_requires_permission_and_is_auditable(reviewed_written_exam):
             "You correctly explained which item exits first."
         ),}, format="json")
     assert forbidden_mark.status_code == 403
-    reviewing = APIClient(); reviewing.force_authenticate(user=reviewer)
+    reviewing = APIClient()
+    reviewing.force_authenticate(user=reviewer)
     queue = reviewing.get("/api/v1/review/pending/")
     assert queue.status_code == 200 and queue.data["count"] == 1
     assert queue.data["items"][0]["response"].startswith("FIFO")
@@ -94,7 +94,8 @@ def test_marking_requires_permission_and_is_auditable(reviewed_written_exam):
 @pytest.mark.django_db
 def test_correction_needs_separate_permission_and_reason(reviewed_written_exam):
     student_client, reviewer, corrector, outsider, attempt_id, item = reviewed_written_exam
-    reviewing = APIClient(); reviewing.force_authenticate(user=reviewer)
+    reviewing = APIClient()
+    reviewing.force_authenticate(user=reviewer)
     assert reviewing.post(f"/api/v1/review/grade-items/{item.pk}/mark/",
         {"marks_awarded": "3.50", "rationale": "Initial review complete", "student_feedback": (
             "You correctly explained which item exits first."
@@ -107,7 +108,8 @@ def test_correction_needs_separate_permission_and_reason(reviewed_written_exam):
             "You correctly explained which item exits first."
         ),}, format="json")
     assert correction_by_reviewer.status_code == 403
-    editor = APIClient(); editor.force_authenticate(user=corrector)
+    editor = APIClient()
+    editor.force_authenticate(user=corrector)
     short_reason = editor.post(f"/api/v1/review/grade-items/{item.pk}/correct/",
         {"marks_awarded": "4.50", "reason": "Fix"}, format="json")
     assert short_reason.status_code == 400

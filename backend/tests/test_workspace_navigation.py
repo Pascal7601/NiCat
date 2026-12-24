@@ -1,10 +1,10 @@
 """Regression tests for the student and staff pages on the one-reviewer workflow."""
-from django.core.management import call_command
-
 from apps.document_intake.models import DocumentSubmission
 from apps.question_generation.models import GeneratedQuestionCandidate
-from .test_document_intake import intake  # noqa: F401
-from .test_upload_review import API, MCQ, URL, action, flow, upload  # noqa: F401
+from django.core.management import call_command
+
+from .test_document_intake import intake_fixture  # noqa: F401
+from .test_upload_review import API, MCQ, URL, action, flow_fixture, upload  # noqa: F401
 
 
 def test_navigation_follows_role_and_feature_flags(flow, settings):

@@ -2,6 +2,7 @@
 from django.db import DatabaseError, connection
 from django.http import JsonResponse
 
+
 def health(request):
     """Liveness: Django process can respond."""
     return JsonResponse({

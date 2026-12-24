@@ -3,20 +3,27 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
+from rest_framework import serializers
 from rest_framework.decorators import api_view, parser_classes, permission_classes, throttle_classes
-from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
-from rest_framework import serializers
 
-from apps.academics.models import Programme, CurriculumVersion, CurriculumUnit, Unit
+from apps.academics.models import CurriculumUnit, CurriculumVersion, Programme, Unit
 from apps.question_generation.models import GeneratedQuestionCandidate, QuestionGenerationJob
+
 from .models import DocumentSubmission
 from .serializers import DocumentSubmitSerializer, StudentDocumentSerializer
 from .services import (
-    IntakeConflict, IntakeQuotaExceeded, create_and_map_verified_unit,
-    available_review_actions, review_document, submit_document, withdraw_document, upload_provider,
+    IntakeConflict,
+    IntakeQuotaExceeded,
+    available_review_actions,
+    create_and_map_verified_unit,
+    review_document,
+    submit_document,
+    upload_provider,
+    withdraw_document,
 )
 
 

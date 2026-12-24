@@ -1,25 +1,31 @@
 """Sprint 14: private candidate generation, authorization, review and revocation."""
 import pytest
+from apps.academics.models import Topic
+from apps.document_intake.models import DocumentSubmission
+from apps.document_intake.services import process_one, review_document
+from apps.question_generation.models import GeneratedQuestionCandidate, QuestionGenerationJob
+from apps.question_generation.services import (
+    GenerationConflict,
+    authorize_external,
+    process_job,
+    queue_job,
+    review_candidate,
+)
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from rest_framework.test import APIClient
 
-from apps.academics.models import Topic
-from apps.document_intake.models import DocumentSubmission
-from apps.document_intake.services import review_document, process_one
-from apps.question_generation.models import QuestionGenerationJob, GeneratedQuestionCandidate
-from apps.question_generation.services import (
-    authorize_external, queue_job, process_job, review_candidate, GenerationConflict,
-)
-from .test_document_intake import intake  # shared fixture, registered in this module
+from .test_document_intake import intake_fixture  # noqa: F401 - shared pytest fixture
 
 BASE='/api/v1/question-generation/'
 
 
 def client_for(user):
-    client=APIClient();client.force_authenticate(user=user);return client
+    client=APIClient()
+    client.force_authenticate(user=user)
+    return client
 
 
 def grant(user, codename):

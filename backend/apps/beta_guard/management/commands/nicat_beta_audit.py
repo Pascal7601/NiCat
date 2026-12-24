@@ -76,9 +76,9 @@ class Command(BaseCommand):
 
         from apps.exams.models import ExamQuestion
         from apps.questions.models import QuestionRevision
+        from apps.study_coach.models import TutorFollowUp
         from apps.study_tutor.models import TutorExplanation
         from apps.study_tutor.services import student_payload
-        from apps.study_coach.models import TutorFollowUp
 
         revision_ids = set(ExamQuestion.objects.filter(
             version__is_published=True,

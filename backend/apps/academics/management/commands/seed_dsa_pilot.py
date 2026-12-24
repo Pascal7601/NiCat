@@ -7,8 +7,8 @@ from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from apps.accounts.models import User
 from apps.academics.models import CurriculumUnit, CurriculumVersion, Programme, Topic, Unit, University
+from apps.accounts.models import User
 from apps.exams.models import ExamQuestion, ExamTemplate, ExamVersion
 from apps.questions.models import ChoiceOption, Question, QuestionRevision, RubricCriterion
 from apps.resources.models import SourceDocument, SourceReference

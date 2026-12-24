@@ -1,8 +1,9 @@
 """Source approval, grounded draft generation, publication and student-safe delivery."""
 import hashlib
 import json
+
 from django.conf import settings
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone

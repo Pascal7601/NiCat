@@ -2,8 +2,10 @@
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
-from apps.academics.models import UUIDModel, Topic
+
+from apps.academics.models import Topic, UUIDModel
 from apps.resources.models import SourceReference
+
 
 class Question(UUIDModel):
     topic = models.ForeignKey(Topic, on_delete=models.PROTECT, related_name="questions")

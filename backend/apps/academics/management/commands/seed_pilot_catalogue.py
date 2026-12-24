@@ -1,10 +1,13 @@
 """Import only the 3-unit HISTORICAL/UNVERIFIED pilot catalogue. No exam content."""
 import csv
 from pathlib import Path
+
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.utils.text import slugify
-from apps.academics.models import University, Programme, CurriculumVersion, Unit, CurriculumUnit, Topic
+
+from apps.academics.models import CurriculumUnit, CurriculumVersion, Programme, Topic, Unit, University
+
 
 class Command(BaseCommand):
     help = "Seed unverified archive pilot units and topics (idempotent)."

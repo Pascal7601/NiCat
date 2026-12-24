@@ -4,14 +4,12 @@
 from decimal import Decimal
 
 import pytest
-from django.core.management import call_command
-from django.core.management.base import CommandError
-from rest_framework.test import APIClient
-
 from apps.accounts.models import User
 from apps.exams.models import ExamVersion
 from apps.questions.models import QuestionRevision
-
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from rest_framework.test import APIClient
 
 PILOTS = [
     ("iap", "mmu-bbit-iap"),

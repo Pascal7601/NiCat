@@ -3,6 +3,7 @@ import hashlib
 import re
 from decimal import Decimal
 from difflib import SequenceMatcher
+
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -14,10 +15,15 @@ from apps.document_intake.services import _mapping_exists, upload_provider
 from apps.past_papers.extraction import QUESTION_HEADER
 from apps.questions.models import ChoiceOption, Question, QuestionRevision, RubricCriterion
 from apps.resources.models import SourceDocument, SourceReference
-from .models import (ExternalSourceAuthorization, QuestionGenerationJob,
-                     GeneratedQuestionCandidate, QuestionGenerationEvent)
-from .provider import generate_questions, GenerationProviderError
-from .validation import validate_candidate, fingerprint, normalize
+
+from .models import (
+    ExternalSourceAuthorization,
+    GeneratedQuestionCandidate,
+    QuestionGenerationEvent,
+    QuestionGenerationJob,
+)
+from .provider import GenerationProviderError, generate_questions
+from .validation import fingerprint, normalize, validate_candidate
 
 
 class GenerationConflict(Exception):

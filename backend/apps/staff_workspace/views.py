@@ -13,30 +13,47 @@ from rest_framework.response import Response
 
 from apps.academics.models import Topic, Unit
 from apps.attempts.models import GradeItem
-from apps.document_intake.models import DocumentSubmission
-from apps.question_generation.models import QuestionGenerationJob
 from apps.contributions.models import Contribution
 from apps.contributions.services import (
-    ContributionConflict, approve_academic, clear_rights, hold_rights,
-    reject, withdraw,
+    ContributionConflict,
+    approve_academic,
+    clear_rights,
+    hold_rights,
+    reject,
+    withdraw,
 )
-from apps.questions.models import QuestionRevision
+from apps.document_intake.models import DocumentSubmission
+from apps.question_generation.models import QuestionGenerationJob
 from apps.question_generation.services import pending_uploads
+from apps.questions.models import QuestionRevision
 from apps.resources.models import SourceDocument, SourceReference
 from apps.study_coach.models import TutorFollowUp
 from apps.study_coach.services import (
-    CoachConflict, publish_followup, reject_followup, withdraw_followup,
+    CoachConflict,
+    publish_followup,
+    reject_followup,
+    withdraw_followup,
 )
 from apps.study_tutor.models import SourceExcerpt, TutorExplanation
 from apps.study_tutor.provider import TutorProviderError
 from apps.study_tutor.services import (
-    TutorConflict, approve_excerpt, make_draft, publish_explanation,
-    withdraw_excerpt, withdraw_explanation,
+    TutorConflict,
+    approve_excerpt,
+    make_draft,
+    publish_explanation,
+    withdraw_excerpt,
+    withdraw_explanation,
 )
+
 from .serializers import (
-    ActionSerializer, DocumentCreateSerializer, ExcerptCreateSerializer,
-    FollowupAnswerSerializer, NoteSerializer, ReferenceCreateSerializer,
-    RightsDecisionSerializer, TutorDraftEditSerializer,
+    ActionSerializer,
+    DocumentCreateSerializer,
+    ExcerptCreateSerializer,
+    FollowupAnswerSerializer,
+    NoteSerializer,
+    ReferenceCreateSerializer,
+    RightsDecisionSerializer,
+    TutorDraftEditSerializer,
 )
 from .services import StaffConflict, decide_rights, require_staff, workspace_permissions
 

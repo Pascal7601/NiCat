@@ -1,5 +1,7 @@
 from rest_framework import serializers
+
 from .models import CurriculumUnit, CurriculumVersion, Programme, Topic
+
 
 class ProgrammeSerializer(serializers.ModelSerializer):
     university_name = serializers.CharField(source="university.name", read_only=True)

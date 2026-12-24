@@ -1,7 +1,7 @@
 from rest_framework import serializers
+
 from apps.academics.models import Topic, Unit
 from apps.resources.models import SourceDocument, SourceReference
-from apps.study_tutor.models import SourceExcerpt
 
 
 class DocumentCreateSerializer(serializers.Serializer):

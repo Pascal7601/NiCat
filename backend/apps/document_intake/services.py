@@ -2,19 +2,20 @@
 import hashlib
 import os
 import re
-import uuid
-from pathlib import Path
 import socket
 import struct
+import uuid
+from pathlib import Path
 
 from django.conf import settings
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.utils.text import slugify
 from django.utils import timezone
+from django.utils.text import slugify
 
 from apps.academics.models import CurriculumUnit, CurriculumVersion, Unit
-from .models import DocumentSubmission, DocumentReviewEvent
+
+from .models import DocumentReviewEvent, DocumentSubmission
 from .storage import private_path, save_original
 
 

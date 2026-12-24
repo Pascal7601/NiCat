@@ -1,8 +1,10 @@
 """Original student-written revision notes; intentionally NOT indexed or public."""
 import uuid
+
 from django.conf import settings
 from django.core.validators import MaxLengthValidator, MinLengthValidator
 from django.db import models
+
 from apps.academics.models import Unit
 
 

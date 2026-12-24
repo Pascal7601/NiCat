@@ -21,6 +21,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from .bitmap import write_png
+
 
 class OCRExtractionError(RuntimeError):
     """A predictable OCR failure. This is never evidence of a clean extraction."""
@@ -87,7 +89,6 @@ def ocr_pdf(
 
                 page = None
                 bitmap = None
-                picture = None
                 try:
                     page = pdf[index]
                     width, height = page.get_size()
@@ -100,16 +101,13 @@ def ocr_pdf(
                         raise OCRExtractionError("A PDF page exceeds OCR image size limits")
 
                     bitmap = page.render(scale=dpi / 72, grayscale=True)
-                    picture = bitmap.to_pil()
-                    picture.save(image_path, format="PNG")
+                    with image_path.open("wb") as output:
+                        write_png(bitmap, output)
                 except OCRExtractionError:
                     raise
                 except Exception as exc:
                     raise OCRExtractionError(f"Could not render PDF page {index + 1}") from exc
                 finally:
-                    # Close the PIL view before the native PDFium buffer.
-                    if picture is not None:
-                        picture.close()
                     if bitmap is not None:
                         bitmap.close()
                     if page is not None:

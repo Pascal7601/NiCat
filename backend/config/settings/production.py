@@ -1,7 +1,11 @@
 """Production settings with explicit environment requirements."""
 import os
+
 from django.core.exceptions import ImproperlyConfigured
+
 from .base import *  # noqa: F403,F401
+from .base import SIMPLE_JWT
+
 
 def required(name: str) -> str:
     value = os.environ.get(name, "").strip()

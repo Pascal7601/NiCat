@@ -1,15 +1,17 @@
 """Integration contract checks. Exercise against PostgreSQL in CI."""
 from datetime import timedelta
 from decimal import Decimal
+
 import pytest
+from apps.academics.models import CurriculumUnit, CurriculumVersion, Programme, Topic, Unit, University
+from apps.accounts.models import User
+from apps.attempts.models import Grade
+from apps.exams.models import ExamQuestion, ExamTemplate, ExamVersion
+from apps.questions.models import ChoiceOption, Question, QuestionRevision
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from rest_framework.test import APIClient
-from apps.accounts.models import User
-from apps.academics.models import University, Programme, CurriculumVersion, Unit, CurriculumUnit, Topic
-from apps.questions.models import Question, QuestionRevision, ChoiceOption
-from apps.exams.models import ExamTemplate, ExamVersion, ExamQuestion
-from apps.attempts.models import Grade
+
 
 @pytest.fixture
 def users(db):

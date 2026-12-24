@@ -1,6 +1,7 @@
 """Two-person editorial controls. Approved != published or Tutor-indexed."""
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
+
 from .models import Contribution, ContributionDecision
 from .services import ContributionConflict, approve_academic, clear_rights, hold_rights, reject, withdraw
 

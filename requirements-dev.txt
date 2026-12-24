@@ -4,4 +4,3 @@ pytest-django>=4.11,<5
 pytest-cov>=6,<8
 ruff>=0.12,<1
 pip-audit>=2.9,<3
-reportlab>=4

@@ -1,6 +1,8 @@
 """Conservative admin permissions; never expose bulk-delete of answer keys."""
 from django.contrib import admin
-from .models import Question, QuestionRevision, ChoiceOption, RubricCriterion
+
+from .models import ChoiceOption, Question, QuestionRevision, RubricCriterion
+
 
 @admin.register(Question)
 class QuestionAdmin(admin.ModelAdmin):

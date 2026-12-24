@@ -1,11 +1,11 @@
 """Pilot seed and grading contracts. Runs against PostgreSQL with the rest of the suite."""
 from decimal import Decimal
+
 import pytest
-from django.core.management import call_command
 from apps.accounts.models import User
-from apps.academics.models import Unit
 from apps.exams.models import ExamVersion
 from apps.questions.models import QuestionRevision
+from django.core.management import call_command
 from rest_framework.test import APIClient
 
 
