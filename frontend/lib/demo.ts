@@ -6,11 +6,11 @@ export const demoExam: Exam = {
   instructions: '12 questions · 20 marks · 30 minutes. Ten multiple-choice and two written questions.',
 };
 export const demoHistory: AttemptHistory[] = [
-  { id: '00000000-0000-4000-8000-000000000051', status: 'graded_final', started_at: '2026-11-18T13:30:00Z' },
-  { id: '00000000-0000-4000-8000-000000000052', status: 'grading_pending', started_at: '2026-11-16T08:00:00Z' },
+  { mode: 'exam', id: '00000000-0000-4000-8000-000000000051', status: 'graded_final', started_at: '2026-11-18T13:30:00Z' },
+  { mode: 'exam', id: '00000000-0000-4000-8000-000000000052', status: 'grading_pending', started_at: '2026-11-16T08:00:00Z' },
 ];
 export const demoAttempt: Attempt = {
-  id: 'demo-attempt', status: 'in_progress', started_at: new Date().toISOString(),
+  mode: 'exam', id: 'demo-attempt', status: 'in_progress', started_at: new Date().toISOString(),
   deadline_at: new Date(Date.now()+1800*1000).toISOString(), submitted_at: null,
   questions: [
     { id:'q1',position:1,kind:'single_choice',prompt:'Which data structure follows the Last In, First Out (LIFO) principle?',marks:'1.00',topic:'Stacks and queues',provenance:'independently_authored',response:null,options:[{id:'a',text:'Queue'},{id:'b',text:'Stack'},{id:'c',text:'Binary tree'},{id:'d',text:'Graph'}]},

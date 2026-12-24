@@ -1,4 +1,4 @@
-"""Transactional exam workflows. Do not put grading decisions in serializers/views."""
+"""Transactional exam and practice workflows. Do not put grading decisions in serializers/views."""
 from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID
@@ -32,30 +32,53 @@ def start_attempt(*, exam: ExamVersion, student) -> Attempt:
     attempt = Attempt.objects.create(student=student, exam_version=exam,
         started_at=now, deadline_at=now + timedelta(seconds=exam.duration_seconds))
     for item in parts:
-        rev = item.revision
-        options = list(rev.options.order_by("position")) if rev.kind == QuestionRevision.Kind.SINGLE_CHOICE else []
-        if rev.kind == QuestionRevision.Kind.SINGLE_CHOICE and (len(options) < 2 or sum(bool(x.is_correct) for x in options) != 1):
-            raise AttemptConflict("Invalid answer key")
-        criteria = list(rev.rubric.order_by("position")) if rev.kind != QuestionRevision.Kind.SINGLE_CHOICE else []
-        if rev.kind != QuestionRevision.Kind.SINGLE_CHOICE and (
-            not criteria or sum((c.max_marks for c in criteria), Decimal("0")) != rev.max_marks
-        ):
-            raise AttemptConflict("Missing or inconsistent human-grading rubric")
-        public = {"kind": rev.kind, "prompt": rev.prompt, "marks": str(rev.max_marks),
-                  "topic": rev.question.topic.title, "provenance": rev.provenance,
-                  "options": [{"id": str(x.id), "text": x.text} for x in options]}
-        private = (
-            {"correct_option_id": str(next(x.id for x in options if x.is_correct))}
-            if options else {"rubric": [
-                {"criterion": c.description, "max_marks": str(c.max_marks)} for c in criteria
-            ]}
-        )
-        # Freeze the explanation as well. Subsequent archive edits cannot alter past results.
-        private["explanation"] = rev.explanation
-        AttemptQuestion.objects.create(attempt=attempt, revision=rev, position=item.position,
-                                        public_snapshot=public, private_key_snapshot=private,
-                                        possible_marks=rev.max_marks)
+        _snapshot(attempt, item.revision, item.position)
     return attempt
+
+
+@transaction.atomic
+def start_practice(*, student, unit, revisions) -> Attempt:
+    """Internal entry point for a server-selected, ordered bank set."""
+    ids = [rev.pk for rev in revisions]
+    if not ids or len(ids) != len(set(ids)):
+        raise AttemptConflict("Practice requires a nonempty set of distinct revisions")
+    bank = QuestionRevision.objects.select_related("question__topic").filter(
+        question__topic__unit=unit, kind=QuestionRevision.Kind.SINGLE_CHOICE,
+        status=QuestionRevision.Status.PUBLISHED,
+    ).in_bulk(ids)
+    if len(bank) != len(ids) or len({rev.question_id for rev in bank.values()}) != len(ids):
+        raise AttemptConflict("Practice requires distinct published MCQs from one unit")
+    attempt = Attempt.objects.create(
+        student=student, mode=Attempt.Mode.PRACTICE, practice_unit=unit, started_at=timezone.now(),
+    )
+    for position, pk in enumerate(ids, start=1):
+        _snapshot(attempt, bank[pk], position)
+    return attempt
+
+
+def _snapshot(attempt, rev, position):
+    options = list(rev.options.order_by("position")) if rev.kind == QuestionRevision.Kind.SINGLE_CHOICE else []
+    if rev.kind == QuestionRevision.Kind.SINGLE_CHOICE and (len(options) < 2 or sum(bool(x.is_correct) for x in options) != 1):
+        raise AttemptConflict("Invalid answer key")
+    criteria = list(rev.rubric.order_by("position")) if rev.kind != QuestionRevision.Kind.SINGLE_CHOICE else []
+    if rev.kind != QuestionRevision.Kind.SINGLE_CHOICE and (
+        not criteria or sum((c.max_marks for c in criteria), Decimal("0")) != rev.max_marks
+    ):
+        raise AttemptConflict("Missing or inconsistent human-grading rubric")
+    public = {"kind": rev.kind, "prompt": rev.prompt, "marks": str(rev.max_marks),
+              "topic": rev.question.topic.title, "provenance": rev.provenance,
+              "options": [{"id": str(x.id), "text": x.text} for x in options]}
+    private = (
+        {"correct_option_id": str(next(x.id for x in options if x.is_correct))}
+        if options else {"rubric": [
+            {"criterion": c.description, "max_marks": str(c.max_marks)} for c in criteria
+        ]}
+    )
+    # Freeze the explanation as well. Subsequent archive edits cannot alter past results.
+    private["explanation"] = rev.explanation
+    AttemptQuestion.objects.create(attempt=attempt, revision=rev, position=position,
+                                    public_snapshot=public, private_key_snapshot=private,
+                                    possible_marks=rev.max_marks)
 
 
 @transaction.atomic
@@ -66,7 +89,7 @@ def save_response(*, attempt_id: UUID, student, question_id: UUID,
         raise Attempt.DoesNotExist()
     if attempt.state != Attempt.State.IN_PROGRESS:
         raise AttemptConflict("Attempt no longer editable")
-    if timezone.now() >= attempt.deadline_at:
+    if attempt.mode == Attempt.Mode.EXAM and timezone.now() >= attempt.deadline_at:
         raise AttemptConflict("Time limit has expired")
     item = AttemptQuestion.objects.filter(id=question_id, attempt=attempt).first()
     if not item:

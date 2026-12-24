@@ -24,7 +24,7 @@ def safe_error(exc):
 
 
 def student_attempt(attempt_id, student):
-    return get_object_or_404(Attempt.objects.select_related("exam_version__template"), id=attempt_id, student=student)
+    return get_object_or_404(Attempt.objects.select_related("exam_version__template", "practice_unit"), id=attempt_id, student=student)
 
 
 def attempt_payload(attempt):
@@ -33,9 +33,9 @@ def attempt_payload(attempt):
         StudentResponse.objects.filter(attempt_question__attempt=attempt)}
     return {
         "id": str(attempt.id),
-        "exam_title": attempt.exam_version.template.title,
+        "mode": attempt.mode, "exam_title": attempt.title,
         "status": attempt.state,
-        "started_at": attempt.started_at.isoformat(), "deadline_at": attempt.deadline_at.isoformat(),
+        "started_at": attempt.started_at.isoformat(), "deadline_at": attempt.deadline_at.isoformat() if attempt.deadline_at else None,
         "submitted_at": attempt.submitted_at.isoformat() if attempt.submitted_at else None,
         "questions": [{"id": str(q.id), "position": q.position, **q.public_snapshot,
             "response": {"selected_option_id": str(responses[str(q.id)].selected_option_id) if responses[str(q.id)].selected_option_id else None,
@@ -94,7 +94,7 @@ def result(request, attempt_id):
     items = list(grade.items.select_related("attempt_question", "attempt_question__revision").order_by("attempt_question__position"))
     # Withhold all explanations until every written response has been marked.
     # This prevents leakage of expected answers while review is pending.
-    reveal = attempt.state == Attempt.State.GRADED_FINAL and attempt.exam_version.show_explanations_after_submit
+    reveal = attempt.explanations_released
     def correct_option_text(item):
         if not reveal or item.attempt_question.public_snapshot["kind"] != "single_choice":
             return None
@@ -125,17 +125,17 @@ def history(request):
     attempts = (
         Attempt.objects
         .filter(student=request.user)
-        .select_related("exam_version__template")
+        .select_related("exam_version__template", "practice_unit")
         .order_by("-started_at")[:50]
     )
 
     return Response([
         {
             "id": str(a.id),
-            "exam_title": a.exam_version.template.title,
+            "mode": a.mode, "exam_title": a.title,
             "status": a.state,
             "started_at": a.started_at.isoformat(),
-            "deadline_at": a.deadline_at.isoformat(),
+            "deadline_at": a.deadline_at.isoformat() if a.deadline_at else None,
             "submitted_at": (
                 a.submitted_at.isoformat()
                 if a.submitted_at

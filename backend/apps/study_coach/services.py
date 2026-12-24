@@ -76,8 +76,7 @@ def require_released_item(*, student, attempt_id, question_id):
     except (Attempt.DoesNotExist, AttemptQuestion.DoesNotExist):
         raise PermissionDenied("Attempt or question was not found")
     if (
-        attempt.state != Attempt.State.GRADED_FINAL
-        or not attempt.exam_version.show_explanations_after_submit
+        not attempt.explanations_released
         or not hasattr(attempt, "grade")
         or not attempt.grade.finalized_at
         or GradeItem.objects.filter(grade=attempt.grade, status=GradeItem.Status.PENDING).exists()

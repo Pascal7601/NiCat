@@ -30,6 +30,7 @@ export default function AttemptPage() {
         isDemo ? demoAttempt : undefined,
     );
 
+    const practice = data?.mode === "practice";
     const [selected, setSelected] = useState(0);
     const [savingChoice, setSavingChoice] = useState<string | null>(null);
 
@@ -45,6 +46,7 @@ export default function AttemptPage() {
     const lock = useRef(false);
 
     useEffect(() => {
+        if (!data?.deadline_at) return;
         const tick = () => setNow(Date.now());
 
         tick();
@@ -52,14 +54,14 @@ export default function AttemptPage() {
         const interval = window.setInterval(tick, 1000);
 
         return () => window.clearInterval(interval);
-    }, []);
+    }, [data?.deadline_at]);
 
     const questions = data?.questions ?? [];
     const current = questions[selected];
     const checkedChoice = savingChoice ?? current?.response?.selected_option_id;
 
     const seconds =
-        data && now !== null
+        data?.deadline_at && now !== null
             ? Math.max(
                   0,
                   Math.floor(
@@ -118,7 +120,7 @@ export default function AttemptPage() {
         ): Promise<boolean> => {
             if (!data || lock.current) return false;
 
-            if (!isDemo && Date.now() >= new Date(data.deadline_at).getTime()) {
+            if (!isDemo && data.deadline_at && Date.now() >= new Date(data.deadline_at).getTime()) {
                 setActionError(
                     "Time has expired. New answers cannot be saved; " +
                         "you can still submit previously saved answers.",
@@ -268,7 +270,7 @@ export default function AttemptPage() {
 
         if (
             !window.confirm(
-                `${warning}Submit examination now? ` +
+                `${warning}Submit ${practice ? "practice session" : "examination"} now? ` +
                     `${remaining} question(s) have no saved answer. ` +
                     "Submission cannot be undone.",
             )
@@ -313,7 +315,7 @@ export default function AttemptPage() {
             setActionError(
                 cause instanceof Error
                     ? cause.message
-                    : "Could not submit examination.",
+                    : "Could not submit answers.",
             );
         } finally {
             lock.current = false;
@@ -324,7 +326,7 @@ export default function AttemptPage() {
     if (loading) {
         return (
             <main className="exam-layout">
-                <div className="skeleton" aria-label="Loading examination" />
+                <div className="skeleton" aria-label="Loading questions" />
             </main>
         );
     }
@@ -401,10 +403,14 @@ export default function AttemptPage() {
                     </div>
                 </div>
 
-                <span className="badge" role="timer">
-                    <Clock3 size={15} aria-hidden="true" />
-                    {time} remaining
-                </span>
+                {practice ? (
+                    <span className="badge">Untimed practice</span>
+                ) : (
+                    <span className="badge" role="timer">
+                        <Clock3 size={15} aria-hidden="true" />
+                        {time} remaining
+                    </span>
+                )}
             </div>
 
             {isDemo && (
@@ -620,8 +626,10 @@ export default function AttemptPage() {
                         <p>{questions.length - savedCount} not yet saved</p>
 
                         <p className="muted tiny">
-                            The server enforces the deadline. Submitted answers
-                            cannot be edited.
+                            {practice
+                                ? "You can leave and resume saved answers before submitting."
+                                : "The server enforces the deadline."}{" "}
+                            Submitted answers cannot be edited.
                         </p>
 
                         <button
@@ -634,7 +642,7 @@ export default function AttemptPage() {
                                 ? "Processing…"
                                 : expired
                                   ? "Submit saved answers"
-                                  : "Submit examination"}
+                                  : practice ? "Submit practice" : "Submit examination"}
                         </button>
                     </div>
                 </aside>
