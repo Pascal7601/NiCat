@@ -44,7 +44,9 @@ def pending_uploads(user):
         state=GeneratedQuestionCandidate.State.DRAFT,
         job__state=QuestionGenerationJob.State.COMPLETE,
         job__document__state=DocumentSubmission.State.QUESTIONS,
-    ).exclude(job__document__student=user).order_by("job__created_at", "position")
+    ).exclude(job__document__student=user).exclude(job__requested_by=user).order_by(
+        "job__created_at", "job_id", "position"
+    )
 
 
 def valid_source(doc):
@@ -332,17 +334,28 @@ def process_job(job_id):
     return 'complete'
 
 
+def _review_draft(candidate_id, actor):
+    """Lock the draft and its source for the entire edit or decision transaction."""
+    require_staff(actor, 'question_generation.review_question_candidate')
+    candidate = GeneratedQuestionCandidate.objects.select_for_update().select_related(
+        'job__document', 'job__topic'
+    ).get(pk=candidate_id)
+    job = candidate.job
+    if candidate.state != candidate.State.DRAFT or job.state != job.State.COMPLETE:
+        raise GenerationConflict('This draft is no longer awaiting review. Refresh the queue.')
+    if job.requested_by_id == actor.pk or job.document.student_id == actor.pk:
+        raise GenerationConflict('An independent reviewer must decide')
+    if job.document.ai_consent_provider and job.document.state != DocumentSubmission.State.QUESTIONS:
+        raise GenerationConflict('This upload is no longer available. Refresh the queue.')
+    return candidate
+
+
 @transaction.atomic
 def edit_candidate(*, candidate_id, actor, values, note):
-    require_staff(actor, 'question_generation.review_question_candidate')
-    candidate = GeneratedQuestionCandidate.objects.select_for_update().select_related('job__document','job__topic').get(pk=candidate_id)
-    if candidate.state != candidate.State.DRAFT:
-        raise GenerationConflict('Only review-stage candidates can be edited')
+    candidate = _review_draft(candidate_id, actor)
     if candidate.job.provider == 'mock':
         raise GenerationConflict('Mock test candidates are immutable and never eligible for publication')
     check_source(candidate.job)
-    if candidate.job.requested_by_id == actor.pk or candidate.job.document.student_id == actor.pk:
-        raise GenerationConflict('Independent reviewer required')
     if not candidate.job.document.ai_consent_provider and len((note or '').strip()) < 25:
         raise GenerationConflict('Provide an academic correction rationale (25+ characters)')
     for key in ('prompt','kind','options','correct_index','explanation','rubric','evidence_quote'):
@@ -359,12 +372,7 @@ def edit_candidate(*, candidate_id, actor, values, note):
 
 @transaction.atomic
 def review_candidate(*, candidate_id, actor, action, note, confirmed_excerpt=""):
-    require_staff(actor, 'question_generation.review_question_candidate')
-    candidate = GeneratedQuestionCandidate.objects.select_for_update().select_related('job__document','job__topic').get(pk=candidate_id)
-    if candidate.state != candidate.State.DRAFT:
-        raise GenerationConflict('Candidate was already reviewed')
-    if candidate.job.requested_by_id == actor.pk or candidate.job.document.student_id == actor.pk:
-        raise GenerationConflict('An independent reviewer must decide')
+    candidate = _review_draft(candidate_id, actor)
     if not candidate.job.document.ai_consent_provider and len((note or '').strip()) < 25:
         raise GenerationConflict('Explain your academic decision (25+ characters)')
     if action == 'approve':

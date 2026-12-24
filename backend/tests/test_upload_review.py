@@ -121,6 +121,17 @@ def test_reviewer_can_fix_or_reject_without_essay_length_reason(flow):
     assert action(reviewer, first.pk, "approve").status_code == 200
     assert action(reviewer, second.pk, "reject").status_code == 200
     assert QuestionRevision.objects.count() == 1
+    first.refresh_from_db()
+    second.refresh_from_db()
+    assert first.bank_revision_id == QuestionRevision.objects.get().pk
+    assert second.bank_revision_id is None
+    assert list(first.events.order_by("created_at").values_list("action", flat=True)) == [
+        "edited", "approve", "imported",
+    ]
+    assert second.events.get().action == "reject"
+    assert first.reviewed_by_id == second.reviewed_by_id
+    assert not first.events.exclude(actor=first.reviewed_by).exists()
+    assert not second.events.exclude(actor=first.reviewed_by).exists()
 
 
 @pytest.mark.parametrize("scan", ["blocked", "error"])
@@ -170,6 +181,9 @@ def test_withdrawal_after_generation_blocks_publication(flow):
     draft = GeneratedQuestionCandidate.objects.get()
     assert student.post(f"{URL}{pk}/withdraw/").status_code == 200
     assert action(reviewer, draft.pk, "approve").status_code == 409
+    assert action(reviewer, draft.pk, "reject").status_code == 409
+    assert reviewer.post(f"{API}candidates/{draft.pk}/edit/", MCQ, format="json").status_code == 409
+    assert not draft.events.exists()
     assert reviewer.get(API + "inbox/").data["items"] == []
     assert not QuestionRevision.objects.exists()
 
@@ -227,6 +241,9 @@ def test_student_with_staff_access_cannot_approve_own_upload(flow):
     staff = as_user(owner)
     assert staff.get(API + "inbox/").data["total"] == 0
     assert action(staff, draft.pk, "approve").status_code == 409
+    assert action(staff, draft.pk, "reject").status_code == 409
+    assert staff.post(f"{API}candidates/{draft.pk}/edit/", MCQ, format="json").status_code == 409
+    assert not draft.events.exists()
     assert not QuestionRevision.objects.exists()
 
 
@@ -267,5 +284,44 @@ def test_mock_upload_cannot_publish(flow, settings):
     call_command("nicat_process_uploads", once=True)
     candidate = GeneratedQuestionCandidate.objects.get()
     assert "mock_test_data" in candidate.validation_errors
+    assert reviewer.post(f"{API}candidates/{candidate.pk}/edit/", MCQ, format="json").status_code == 409
     assert action(reviewer, candidate.pk, "approve").status_code == 409
+    assert not QuestionRevision.objects.exists()
+
+
+def test_reviewer_can_reach_later_drafts_without_deciding_earlier_ones(flow):
+    student, reviewer, *_ = flow
+    upload(flow)
+    call_command("nicat_process_uploads", once=True)
+    draft = GeneratedQuestionCandidate.objects.get()
+    for position in range(2, 22):
+        draft.pk = None
+        draft.position = position
+        draft.save(force_insert=True)
+
+    page = API + "inbox/page/2/"
+    assert student.get(page).status_code == 403
+    first = reviewer.get(API + "inbox/").data
+    last = reviewer.get(page).data
+    assert first["total"] == 21 and len(first["items"]) == 20
+    assert last["page"] == last["pages"] == 2
+    assert [item["id"] for item in last["items"]] == [str(draft.pk)]
+    assert action(reviewer, draft.pk, "reject").status_code == 200
+    remaining = reviewer.get(page).data
+    assert remaining["page"] == remaining["pages"] == 1
+    assert remaining["items"] == first["items"]
+
+
+def test_staff_without_review_permission_cannot_act(flow, intake):
+    upload(flow)
+    call_command("nicat_process_uploads", once=True)
+    draft = GeneratedQuestionCandidate.objects.get()
+    user = intake[1]
+    user.user_permissions.clear()
+    staff = as_user(user)
+    assert staff.get(API + "inbox/").status_code == 403
+    assert staff.post(f"{API}candidates/{draft.pk}/edit/", MCQ, format="json").status_code == 403
+    for decision in ("approve", "reject"):
+        assert action(staff, draft.pk, decision).status_code == 403
+    assert not draft.events.exists()
     assert not QuestionRevision.objects.exists()
