@@ -65,3 +65,31 @@ The isolated PostgreSQL tests prepared the three drafts twice, verified 36 quest
 ```bash
 DJANGO_SETTINGS_MODULE=config.settings.test pytest -q backend/tests/test_pilot_coverage.py backend/tests/test_dsa_pilot.py backend/tests/test_subject_pilots.py
 ```
+
+## E-Commerce untimed practice · #55
+
+The separate private v1 pack contains 38 one-mark MCQs. It includes 8 CRM and ERP questions, 7 on competitive strategy, 8 on digital sales and checkout, 7 on customer data and retention, and 8 on supply chains. The 12 E-Commerce mock items stay reserved.
+
+Keep the private JSON outside the repository. In Bash or WSL set `PACK` to its local path. From the project root, rebuild the updated backend, audit the target database and stage the pack.
+
+```bash
+PACK="$HOME/Downloads/NiCat-Ecommerce-Practice-v1.json"
+docker compose up -d --build backend
+docker compose exec -T backend python manage.py audit_pilot
+docker compose exec -T backend python manage.py seed_ecommerce_practice < "$PACK"
+```
+
+The default command leaves new revisions in draft. It checks all 38 IDs, unique prompts, four distinct choices, a matching answer and a non-empty explanation. Repeating the import leaves matching records intact. Conflicting stored content stops the transaction. Check existing drafts and reserved exam items before resolving any conflict. Never remove published revisions to rerun an import.
+
+One qualified staff reviewer checks each item for rights, accuracy, distinctness from the mock, plausible distractors and an explanation that teaches the concept. Only after approval, set `REVIEWER_EMAIL` locally to the reviewer's staff email and run the following with the same file.
+
+```bash
+docker compose exec -T backend python manage.py seed_ecommerce_practice --publish --reviewer-email "${REVIEWER_EMAIL:?Set the reviewer email}" < "$PACK"
+docker compose exec -T backend python manage.py audit_pilot > pilot-review.local.json
+```
+
+Publication requires active staff with revision-change permission and rolls back if any pack question fails the practice pool checks. Verify all five topics under Practice and complete the explanation review above. With these 38 as the only eligible revisions, at least 37 useful explanations are required for 95%. Use the actual audit denominator when other questions exist. Post aggregate results only.
+
+### Isolated verification
+
+With the three mock drafts prepared and no other practice content, the E-Commerce practice count went from 0 to 38 after simulated approval. A test student launched the eight-question checkout topic in Chromium and checked an answer. A separate session verified all 38 stored answer mappings and explanations against the private pack. These checks test import integrity. Live review and explanation verdicts remain outstanding.
