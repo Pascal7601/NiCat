@@ -11,10 +11,12 @@ interface Props {
     savingChoice: string | null;
     error: string | null;
     save: (question: Question, choice: string) => Promise<boolean>;
+    check: (question: Question) => Promise<void>;
+    checkState: "idle" | "checking" | "uncertain";
     submit: () => Promise<void>;
 }
 
-export default function PracticeScreen({ attempt, busy, savingChoice, error, save, submit }: Props) {
+export default function PracticeScreen({ attempt, busy, savingChoice, error, save, check, checkState, submit }: Props) {
     const { questions } = attempt;
     const [index, setIndex] = useState(() => {
         if (typeof window === "undefined") return 0;
@@ -28,7 +30,17 @@ export default function PracticeScreen({ attempt, busy, savingChoice, error, sav
     const saved = question.response?.selected_option_id;
     const count = questions.filter(q => q.response?.selected_option_id).length;
     const last = index === questions.length - 1;
-    const blocked = busy || !!failed;
+    const blocked = busy || !!failed || checkState === "uncertain";
+    const feedback = question.feedback;
+    const feedbackBox = useRef<HTMLDivElement>(null);
+    const previousCheck = useRef(checkState);
+
+    useEffect(() => {
+        if (previousCheck.current === "checking" && feedback) {
+            feedbackBox.current?.focus();
+        }
+        previousCheck.current = checkState;
+    }, [checkState, feedback]);
 
     useEffect(() => {
         prompt.current?.focus({ preventScroll: true });
@@ -68,9 +80,12 @@ export default function PracticeScreen({ attempt, busy, savingChoice, error, sav
                     </div>
                     <progress aria-label="Question position" value={index + 1} max={questions.length} />
                     <h2 tabIndex={-1} ref={prompt} id="prompt">{question.prompt}</h2>
-                    <fieldset key={question.id} aria-labelledby="prompt" disabled={!!question.feedback}>
+                    <fieldset key={question.id} aria-labelledby="prompt" disabled={!!feedback || checkState !== "idle"}>
                         {question.options.map(option => (
-                            <label key={option.id}>
+                            <label key={option.id} className={
+                                option.id === feedback?.correct_option_id ? styles.correct :
+                                option.id === feedback?.selected_option_id ? styles.incorrect : undefined
+                            }>
                                 <input type="radio" name="choice" value={option.id}
                                     checked={(savingChoice ?? saved) === option.id}
                                     aria-disabled={busy}
@@ -80,7 +95,28 @@ export default function PracticeScreen({ attempt, busy, savingChoice, error, sav
                             </label>
                         ))}
                     </fieldset>
-                    {question.feedback && <p>Answer checked and locked.</p>}
+                    {feedback ? (
+                        <div ref={feedbackBox} tabIndex={-1} role="region" aria-labelledby="verdict"
+                            aria-describedby="details"
+                            className={styles.feedback + " " + (feedback.is_correct ? styles.correct : styles.incorrect)}>
+                            <h3 id="verdict">{feedback.is_correct ? "Correct" : "Incorrect"} · Answer locked</h3>
+                            <div id="details">
+                                <p><strong>Your answer</strong> {question.options.find(option =>
+                                    option.id === feedback.selected_option_id)?.text}</p>
+                                {!feedback.is_correct && <p><strong>Correct answer</strong> {feedback.correct_answer}</p>}
+                                <h4>Explanation</h4>
+                                <p>{feedback.explanation?.trim() || "No reviewed explanation is available for this question."}</p>
+                            </div>
+                        </div>
+                    ) : !isDemo && checkState !== "uncertain" && (
+                        <div className={styles.checkRow}>
+                            <button type="button" disabled={blocked || !saved} aria-describedby="check-hint"
+                                onClick={() => void check(question)}>
+                                {checkState === "checking" ? "Checking…" : "Check Your Answer"}
+                            </button>
+                            <span id="check-hint">Checking locks this answer for the rest of your session.</span>
+                        </div>
+                    )}
                     {error && <div className={styles.error} role="alert">
                         {failed && <p>Could not confirm “{question.options.find(option => option.id === failed)?.text}”. {saved ? "Your previous answer is still selected." : "No answer is confirmed yet."}</p>}
                         {error}
