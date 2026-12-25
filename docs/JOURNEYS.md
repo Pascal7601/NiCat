@@ -105,3 +105,11 @@ If the catalogue is unavailable, saved sessions remain accessible through histor
 
 - From `frontend`, run `npm run test:e2e -- practice-launcher.spec.ts` with Playwright Chromium installed. These browser tests simulate an unavailable catalogue, a changed pool and an interrupted start.
 - For a full local check, point Next.js at disposable Django and PostgreSQL services. Create a student and reviewed practice MCQs with explanations across two topics outside any exam. Sign in through `/practice`, select three questions from one topic and confirm the returned questions match. Save a choice and reopen the same attempt at mobile width. Verify the choice is still selected and there is no countdown.
+
+## Focused practice screen (#15)
+
+Open a single-choice practice session. The bar tracks your question position. The saved count changes only when the server confirms your selection. Tap an answer or use Tab, Space and the arrow keys. Choose **Skip** to leave a question unanswered, **Previous** to go back or **All questions** to jump to another question. A check mark in the list means saved, regardless of correctness.
+
+Refreshing preserves the position through the URL fragment and restores answers from the server. **Exit practice** returns to the launcher. If a save fails, the screen shows the last confirmed selection and pauses navigation and submission. **Retry save** sends the failed choice again. **Reload session** retrieves the server's latest answers, including changes made in another tab. **Submit practice** asks for confirmation and reports the unanswered count.
+
+From `frontend`, run `npm run test:e2e -- practice-screen.spec.ts practice-launcher.spec.ts` with Chromium installed. The screen tests cover keyboard controls, skip and jump navigation, a failed replacement and retry, refresh and touch input at 360px. For integration verification, start a two-question session against a disposable database, save the first choice, advance, reload and go back. Confirm the choice is still selected, then submit and verify the results page opens.

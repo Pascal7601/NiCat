@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import PracticeScreen from "./PracticeScreen";
 import { Clock3 } from "lucide-react";
 
 import { RequestError, useRequest } from "@/components/RequestState";
@@ -365,12 +366,21 @@ export default function AttemptPage() {
     if (data.status !== "in_progress") {
         return (
             <main className="exam-layout">
-                <h1>Examination submitted</h1>
+                <h1>{practice ? "Practice submitted" : "Examination submitted"}</h1>
                 <Link className="button" href={`/results/${id}`}>
                     View results
                 </Link>
             </main>
         );
+    }
+
+    if (practice && questions.every(q => q.kind === "single_choice")) {
+        return <PracticeScreen key={data.id} attempt={data} busy={busy}
+            savingChoice={savingChoice} error={actionError ?? error}
+            save={(question, choice) => persist(question, {
+                selected_option_id: choice, text_answer: "",
+            })}
+            submit={submit} />;
     }
 
     return (
