@@ -36,13 +36,27 @@ Pagination follows DRF `{count,next,previous,results}` with default page size 20
 | POST | `/exams/{exam_id}/attempts/` | Bearer | Start attempt, returns question snapshots and `deadline_at`, 201 |
 | GET | `/attempts/{attempt_id}/` | Bearer, owner | Read saved attempt and remaining questions |
 | PUT | `/attempts/{attempt_id}/responses/{question_id}/` | Bearer, owner | Save `{selected_option_id:uuid|null}` **or** `{text_answer:string}`; 200 `{saved_at}` |
+| POST | `/attempts/{attempt_id}/responses/{question_id}/check/` | Bearer, owner | Check and lock a saved practice choice with `{"selected_option_id":"<uuid>"}`. Returns feedback (200). |
 | POST | `/attempts/{attempt_id}/submit/` | Bearer, owner | Idempotent finalization; returns `{id,status,result_url}` |
 | GET | `/attempts/{attempt_id}/result/` | Bearer, owner | Grade summary, item results, explanations if final and enabled |
 | GET | `/me/attempts/` | Bearer | Array of up to 50 recent attempts |
 
 **Attempt states:** `in_progress -> grading_pending -> graded_final`, or `in_progress -> graded_final` if no pending written answers. `expired` reserved; current implementation rejects late writes but permits submission of autosaved answers after the deadline. **Auto-submit at deadline is not yet implemented.** Repeated submission returns the same finalized attempt without a second grade row. Cross-user attempt IDs yield 404.
 
-**Question snapshots:** `id`, `position`, `kind`, `prompt`, `marks` (decimal string), `topic`, `provenance`, `options:[{id,text}]` and optional saved `response`. Pre-submission payloads omit correct answers, grading rubrics and explanations. A submitted result includes `scored_marks`, `scored_possible_marks`, `ungraded_possible_marks`, `final_percentage` (`null` while written review pending), and per-item `awarded`, `possible`, `status`, `correct_answer`/`explanation` (only after finalization if release setting allows).
+**Question snapshots:** `id`, `position`, `kind`, `prompt`, `marks` (decimal string), `topic`, `provenance`, `options:[{id,text}]` and optional saved `response`. Before submission, timed exams and unchecked practice questions omit correct answers and explanations. Rubrics remain private. Checked practice questions include `feedback` on reload. A submitted result includes `scored_marks`, `scored_possible_marks`, `ungraded_possible_marks`, `final_percentage` (`null` while written review pending), and per-item `awarded`, `possible`, `status`, `correct_answer`/`explanation` (only after finalization if release setting allows).
+
+### Checking a practice answer
+
+In an active untimed practice session, wait for PUT to succeed before sending the same option ID to POST check. The server compares the saved choice with the answer frozen when the session began. Checking locks that question even if the choice was wrong. The student can continue answering other questions and submit normally.
+
+The response contains `checked_at`, `selected_option_id`, `is_correct`, `correct_option_id`, `correct_answer` (text) and `explanation` (text or null). Retrying the same check during the session returns the original feedback and timestamp.
+
+- **400** for a missing or invalid option ID or one outside the question.
+- **404** for an unknown attempt, another student's attempt or a question outside the attempt.
+- **409** for exams, completed attempts, written questions, missing or stale saved choices, or edits to locked answers. Reload the attempt before retrying a stale choice.
+
+Apply `python backend/manage.py migrate` before serving the new API. Reversing attempts migration 0004 drops the timestamps that enforce locks. Preserve them when rolling forward.
+
 
 **Written marking:** requires a reviewer. The student is shown `grading_pending` until all written questions are marked. There is no automatic AI grading of essays in the MVP.
 

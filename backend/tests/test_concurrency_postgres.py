@@ -1,15 +1,25 @@
 """Concurrent submissions need real PostgreSQL row locks, not SQLite semantics."""
 import concurrent.futures
 from decimal import Decimal
+from threading import Barrier
 
 import pytest
 from apps.academics.models import Topic, Unit
 from apps.accounts.models import User
 from apps.attempts.models import Attempt, Grade, GradingEvent
-from apps.attempts.services import start_attempt, submit_attempt
+from apps.attempts.services import (
+    AttemptConflict,
+    check_practice_answer,
+    save_response,
+    start_attempt,
+    start_practice,
+    submit_attempt,
+)
 from apps.exams.models import ExamQuestion, ExamTemplate, ExamVersion
 from apps.questions.models import ChoiceOption, Question, QuestionRevision
 from django.db import close_old_connections, connection
+
+from .test_api import sample_exam_fixture, users_fixture  # noqa: F401
 
 
 @pytest.mark.django_db(transaction=True)
@@ -51,3 +61,39 @@ def test_two_submissions_cannot_duplicate_grade():
     assert GradingEvent.objects.filter(grade__attempt=attempt, details__type="submission").count() == 1
     attempt.refresh_from_db()
     assert attempt.state == Attempt.State.GRADED_FINAL
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("race", ["save", "check"])
+def test_practice_check_serializes_with_concurrent_writes(users, sample_exam, race):
+    if connection.vendor != "postgresql":
+        pytest.skip("PostgreSQL-only concurrency guarantee")
+    exam, correct, wrong, _ = sample_exam
+    attempt = start_practice(student=users[0], unit=exam.template.unit, revisions=[correct.revision])
+    args = dict(attempt_id=attempt.pk, question_id=attempt.questions.get().pk, student=users[0])
+    save_response(**args, selected_option_id=wrong.pk, text_answer="")
+    barrier = Barrier(2, timeout=10)
+
+    def write(action):
+        close_old_connections()
+        try:
+            barrier.wait()
+            if action == "save":
+                save_response(**args, selected_option_id=correct.pk, text_answer="")
+                return "saved"
+            return check_practice_answer(**args, selected_option_id=wrong.pk)
+        except AttemptConflict:
+            return "conflict"
+        finally:
+            connection.close()
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = pool.map(write, ["check", race])
+    response = attempt.questions.get().response
+    if race == "check":
+        assert first == second and first["checked_at"] == response.checked_at.isoformat()
+    elif first == "conflict":
+        assert second == "saved" and response.checked_at is None and response.selected_option_id == correct.pk
+    else:
+        assert second == "conflict" and not first["is_correct"]
+        assert response.checked_at and response.selected_option_id == wrong.pk

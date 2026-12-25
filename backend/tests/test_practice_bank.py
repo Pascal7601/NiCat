@@ -120,3 +120,68 @@ def test_recheck_after_selection_rolls_back_if_question_is_retired(bank, monkeyp
     response = client.post(START, {"unit_id": str(unit.pk), "count": 1}, format="json")
     assert response.status_code == 409 and response.data["code"] == "attempt_conflict"
     assert not Attempt.objects.exists()
+
+
+@pytest.mark.parametrize("choice", [0, 1])
+def test_check_locks_only_selected_question_and_restores_frozen_feedback(bank, users, choice):
+    client, unit, add = bank
+    add("First prompt")
+    add("Second prompt")
+    data = client.post(START, {"unit_id": str(unit.pk), "count": 2}, format="json").data
+    root = f"/api/v1/attempts/{data['id']}/"
+    first, second = data["questions"]
+    save = root + f"responses/{first['id']}/"
+    check = save + "check/"
+    selected = {"selected_option_id": first["options"][choice]["id"]}
+    alternate = {"selected_option_id": first["options"][1-choice]["id"]}
+    assert client.post(check, selected, format="json").status_code == 409
+    assert client.put(save, selected, format="json").status_code == 200
+    other = APIClient()
+    other.force_authenticate(user=users[1])
+    assert other.post(check, selected, format="json").status_code == 404
+    assert APIClient().post(check, selected, format="json").status_code in (401, 403)
+    for invalid in [{}, {"selected_option_id": None}, {"selected_option_id": second["options"][0]["id"]}]:
+        assert client.post(check, invalid, format="json").status_code == 400
+    assert client.post(check, alternate, format="json").status_code == 409
+    assert "feedback" not in client.get(root).data["questions"][0]
+    # Maintenance to the live bank cannot change an existing session's answer or explanation.
+    QuestionRevision.objects.filter(question__topic__unit=unit).update(explanation="Changed")
+    ChoiceOption.objects.filter(pk=first["options"][0]["id"]).update(text="Changed", is_correct=False)
+    result = client.post(check, selected, format="json")
+    assert result.status_code == 200, result.data
+    feedback = result.data
+    assert feedback["checked_at"]
+    assert feedback["is_correct"] is (choice == 0)
+    assert feedback["selected_option_id"] == selected["selected_option_id"]
+    assert feedback["correct_option_id"] == first["options"][0]["id"]
+    assert feedback["correct_answer"] == "Alpha"
+    assert feedback["explanation"] == "Private explanation for testing."
+    assert client.post(check, selected, format="json").data == feedback
+    assert client.post(check, alternate, format="json").status_code == 409
+    for update in [alternate, {"selected_option_id": None}]:
+        assert client.put(save, update, format="json").status_code == 409
+    resumed = client.get(root).data["questions"]
+    assert resumed[0]["feedback"] == feedback
+    assert "feedback" not in resumed[1] and "private_key_snapshot" not in str(resumed)
+    assert client.get(root + "result/").status_code == 409
+    second_save = root + f"responses/{second['id']}/"
+    assert client.put(second_save, {"selected_option_id": second["options"][0]["id"]}, format="json").status_code == 200
+    assert client.post(root + "submit/").status_code == 200
+    assert client.post(check, selected, format="json").status_code == 409
+    assert client.get(root + "result/").data["final_percentage"] == ("100.00" if choice == 0 else "50.00")
+
+
+def test_check_rejects_exam_and_question_from_another_session(bank, sample_exam):
+    client, unit, add = bank
+    exam, correct, *_ = sample_exam
+    timed = client.post(f"/api/v1/exams/{exam.pk}/attempts/").data
+    path = f"/api/v1/attempts/{timed['id']}/responses/{timed['questions'][0]['id']}/"
+    payload = {"selected_option_id": str(correct.pk)}
+    assert client.put(path, payload, format="json").status_code == 200
+    result = client.post(path + "check/", payload, format="json")
+    assert result.status_code == 409 and "correct_option_id" not in str(result.data)
+    assert client.put(path, {"selected_option_id": None}, format="json").status_code == 200
+    add("Practice prompt")
+    practice = client.post(START, {"unit_id": str(unit.pk), "count": 1}, format="json").data
+    mixed = path.replace(timed["id"], practice["id"]) + "check/"
+    assert client.post(mixed, payload, format="json").status_code == 404

@@ -57,7 +57,16 @@ export interface SavedResponse {
     selected_option_id: UUID | null;
     text_answer: string;
 }
+export interface PracticeFeedback {
+    checked_at: string;
+    selected_option_id: UUID;
+    is_correct: boolean;
+    correct_option_id: UUID;
+    correct_answer: string;
+    explanation: string | null;
+}
 export interface Question {
+    feedback?: PracticeFeedback;
     id: UUID;
     position: number;
     kind: QuestionKind;

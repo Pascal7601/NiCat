@@ -23,6 +23,7 @@ export const ALLOWED = {
     POST: [
         /^\/practice\/sessions\/$/,
         new RegExp(`^/exams/${U}/attempts/$`),
+        new RegExp(`^/attempts/${U}/responses/${U}/check/$`),
         new RegExp(`^/attempts/${U}/submit/$`),
 
         // Staff marking

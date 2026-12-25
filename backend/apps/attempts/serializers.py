@@ -26,3 +26,7 @@ class SaveResponseSerializer(serializers.Serializer):
         if not any(k in data for k in ("selected_option_id", "text_answer")):
             raise serializers.ValidationError("Supply selected_option_id or text_answer")
         return data
+
+
+class CheckPracticeAnswerSerializer(serializers.Serializer):
+    selected_option_id = serializers.UUIDField()

@@ -21,12 +21,21 @@ export interface Exam {
 }
 export interface QuestionOption { id: UUID; text: string }
 export interface StudentAnswer { selected_option_id: UUID | null; text_answer: string }
+export interface PracticeFeedback {
+  checked_at: string;
+  selected_option_id: UUID;
+  is_correct: boolean;
+  correct_option_id: UUID;
+  correct_answer: string;
+  explanation: string | null;
+}
 export interface AttemptQuestion {
+  feedback?: PracticeFeedback;
   id: UUID; position: number; kind: QuestionKind; prompt: string; marks: DecimalString;
   topic: string; provenance: string; options: QuestionOption[]; response: StudentAnswer | null;
 }
 export interface Attempt {
-  id: UUID; status: AttemptStatus; started_at: ISODate; deadline_at: ISODate;
+  mode: "exam" | "practice"; id: UUID; status: AttemptStatus; started_at: ISODate; deadline_at: ISODate | null;
   submitted_at: ISODate | null; questions: AttemptQuestion[];
 }
 export interface Submission { id: UUID; status: AttemptStatus; result_url: string }
@@ -105,6 +114,12 @@ export class NiCatApi {
     return this.request<{ saved_at: ISODate }>(`/attempts/${attemptID}/responses/${questionID}/`, {
       method: "PUT", body: JSON.stringify({ selected_option_id: selectedOptionID }),
     });
+  }
+  checkPracticeAnswer(attemptID: UUID, questionID: UUID, selectedOptionID: UUID) {
+    return this.request<PracticeFeedback>(
+      `/attempts/${attemptID}/responses/${questionID}/check/`,
+      { method: "POST", body: JSON.stringify({ selected_option_id: selectedOptionID }) },
+    );
   }
   saveWritten(attemptID: UUID, questionID: UUID, textAnswer: string) {
     return this.request<{ saved_at: ISODate }>(`/attempts/${attemptID}/responses/${questionID}/`, {
