@@ -113,3 +113,13 @@ Open a single-choice practice session. The bar tracks your question position. Th
 Refreshing preserves the position through the URL fragment and restores answers from the server. **Exit practice** returns to the launcher. If a save fails, the screen shows the last confirmed selection and pauses navigation and submission. **Retry save** sends the failed choice again. **Reload session** retrieves the server's latest answers, including changes made in another tab. **Submit practice** asks for confirmation and reports the unanswered count.
 
 From `frontend`, run `npm run test:e2e -- practice-screen.spec.ts practice-launcher.spec.ts` with Chromium installed. The screen tests cover keyboard controls, skip and jump navigation, a failed replacement and retry, refresh and touch input at 360px. For integration verification, start a two-question session against a disposable database, save the first choice, advance, reload and go back. Confirm the choice is still selected, then submit and verify the results page opens.
+
+## Check Your Answer (#16)
+
+In untimed practice, select an option and wait for it to save. **Check Your Answer** is optional. Checking locks the saved choice for this session, even when incorrect. To keep it editable, move to the next question without checking.
+
+The feedback panel receives keyboard focus and identifies the result and your choice in text. For a mistake, it also shows the correct answer. The explanation comes from the saved question snapshot. Missing or blank explanations display an explicit notice. Returning to a checked question or refreshing restores feedback and the lock. A timed exam has no check control.
+
+If the connection drops during checking, select **Reload session** before continuing. The server might already have locked the answer. Reloading also resolves a conflict if another tab changed the saved choice.
+
+Run `npm run test:e2e -- practice-screen.spec.ts` from `frontend` to verify keyboard checking, feedback, failed checks, restored locks, missing explanations and timed exam isolation. For a live check, use two seeded questions. Check a wrong answer, reload, check a correct answer on the next question and reload again. Verify both selections are locked and submit to reach results.

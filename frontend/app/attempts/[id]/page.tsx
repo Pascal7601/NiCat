@@ -14,7 +14,7 @@ import { clientRequest, ClientError, route } from "@/lib/client";
 import { isDemo } from "@/lib/preview";
 import { demoAttempt } from "@/lib/demo";
 
-import type { Attempt, Question, SavedResponse, Submission } from "@/lib/types";
+import type { Attempt, PracticeFeedback, Question, SavedResponse, Submission } from "@/lib/types";
 
 function isAnswered(question: Question): boolean {
     return question.kind === "single_choice"
@@ -34,6 +34,8 @@ export default function AttemptPage() {
     const practice = data?.mode === "practice";
     const [selected, setSelected] = useState(0);
     const [savingChoice, setSavingChoice] = useState<string | null>(null);
+
+    const [checkState, setCheckState] = useState<"idle" | "checking" | "uncertain">("idle");
 
     const [drafts, setDrafts] = useState<Record<string, string>>({});
 
@@ -241,6 +243,38 @@ export default function AttemptPage() {
         setSelected(next);
     }
 
+    async function checkAnswer(question: Question) {
+        const choice = question.response?.selected_option_id;
+        if (!practice || isDemo || !choice || question.feedback || lock.current) return;
+
+        lock.current = true;
+        setBusy(true);
+        setCheckState("checking");
+        setActionError(null);
+        try {
+            const feedback = await clientRequest<PracticeFeedback>(
+                route.checkPracticeAnswer(id, question.id),
+                { method: "POST", body: JSON.stringify({ selected_option_id: choice }) },
+            );
+            setData(previous => previous && previous.id === id ? {
+                ...previous,
+                questions: previous.questions.map(entry =>
+                    entry.id === question.id ? { ...entry, feedback } : entry
+                ),
+            } : previous);
+            setCheckState("idle");
+        } catch (cause) {
+            // A lost response may still mean the server locked the answer.
+            setCheckState("uncertain");
+            setActionError(cause instanceof ClientError && cause.status === 409
+                ? "The saved answer or session has changed. Reload to see the latest version."
+                : "We couldn't confirm the check. Reload to see whether your answer was locked.");
+        } finally {
+            lock.current = false;
+            setBusy(false);
+        }
+    }
+
     async function submit() {
         if (!data || lock.current) return;
 
@@ -376,6 +410,7 @@ export default function AttemptPage() {
 
     if (practice && questions.every(q => q.kind === "single_choice")) {
         return <PracticeScreen key={data.id} attempt={data} busy={busy}
+            check={checkAnswer} checkState={checkState}
             savingChoice={savingChoice} error={actionError ?? error}
             save={(question, choice) => persist(question, {
                 selected_option_id: choice, text_answer: "",

@@ -65,3 +65,67 @@ test.describe("mobile", () => {
         expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(360);
     });
 });
+
+test("checking the saved choice locks only that question and explains a mistake", async ({ page }) => {
+    const check = page.getByRole("button", { name: "Check Your Answer" });
+    await expect(check).toBeDisabled();
+    await page.route("**/responses/0/check", route => {
+        expect(route.request().method()).toBe("POST");
+        expect(route.request().postDataJSON()).toEqual({ selected_option_id: "b" });
+        return route.fulfill({ json: {
+            selected_option_id: "b", correct_option_id: "a", correct_answer: "Queue",
+            is_correct: false, explanation: "A queue serves the oldest entry first.",
+        } });
+    });
+    await page.getByLabel("Stack").check();
+    await expect(check).toBeEnabled();
+    await check.press("Enter");
+    const result = page.getByRole("region", { name: "Incorrect · Answer locked" });
+    await expect(result).toBeFocused();
+    await expect(result).toContainText("Your answer Stack");
+    await expect(result).toContainText("Correct answer Queue");
+    await expect(result).toContainText("A queue serves the oldest entry first.");
+    await expect(page.getByLabel("Stack")).toBeDisabled();
+    await expect(check).toHaveCount(0);
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(result).toHaveCount(0);
+    await expect(page.getByLabel("Queue")).toBeEnabled();
+    await page.getByText("Previous").click();
+    await expect(result).toBeVisible();
+});
+
+test("an uncertain check blocks edits until reload restores the server lock", async ({ page }) => {
+    await page.route("**/responses/0/check", route => route.abort());
+    await page.getByLabel("Queue").check();
+    await page.getByText("Check Your Answer").click();
+    await expect(page.getByText(/couldn't confirm the check/)).toBeVisible();
+    await expect(page.getByLabel("Stack")).toBeDisabled();
+    await expect(page.getByText("Submit practice")).toBeDisabled();
+    await page.route("**/api/nicat" + path, route => route.fulfill({ json: {
+        id, mode: "practice", status: "in_progress", questions: [{
+            id: "0", kind: "single_choice", prompt: "Select a FIFO structure.",
+            options: [{ id: "a", text: "Queue" }, { id: "b", text: "Stack" }],
+            response: { selected_option_id: "a" },
+            feedback: { selected_option_id: "a", correct_option_id: "a", is_correct: true,
+                correct_answer: "Queue", explanation: "  " },
+        }],
+    } }));
+    await page.getByText("Reload session").click();
+    await expect(page.getByRole("region", { name: "Correct · Answer locked" })).toBeVisible();
+    await expect(page.getByText(/No reviewed explanation/)).toBeVisible();
+    await expect(page.getByLabel("Queue")).toBeChecked();
+    await expect(page.getByLabel("Stack")).toBeDisabled();
+    await expect(page.getByText("Check Your Answer")).toHaveCount(0);
+});
+
+test("timed exams offer no check action or practice feedback", async ({ page }) => {
+    await page.route("**/api/nicat" + path, route => route.fulfill({ json: {
+        id, mode: "exam", status: "in_progress", deadline_at: new Date(Date.now() + 600000).toISOString(),
+        questions: [{ id: "0", kind: "single_choice", prompt: "Select a FIFO structure.",
+            marks: "1", options: [{ id: "a", text: "Queue" }, { id: "b", text: "Stack" }] }],
+    } }));
+    await page.reload();
+    await expect(page.getByRole("timer")).toBeVisible();
+    await expect(page.getByText("Check Your Answer")).toHaveCount(0);
+    await expect(page.getByText("Explanation")).toHaveCount(0);
+});
