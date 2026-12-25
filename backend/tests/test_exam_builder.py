@@ -157,6 +157,7 @@ def test_timed_attempt_through_last_written_review(builder, bank, users, release
 
     for question, marks in [(first, "1.00"), (second, "2.00")]:
         pending = student.get(root + "result/").data
+        assert pending["exam_title"] == draft["title"]
         assert pending["status"] == "grading_pending" and pending["final_percentage"] is None
         assert all(not i["correct_answer"] and not i["explanation"] and not i["student_feedback"]
                    for i in pending["items"])
@@ -170,6 +171,7 @@ def test_timed_attempt_through_last_written_review(builder, bank, users, release
 
     assert student.post(root + "submit/").data["status"] == "graded_final"
     final = student.get(root + "result/").data
+    assert final["exam_title"] == draft["title"]
     assert final["final_percentage"] == "80.00"
     assert final["items"][0]["correct_answer"] == ("Alpha" if release else None)
     assert final["items"][1]["explanation"] == ("Reviewed notes" if release else None)

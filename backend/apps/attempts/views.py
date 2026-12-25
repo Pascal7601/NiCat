@@ -134,7 +134,7 @@ def result(request, attempt_id):
         correct_id = item.attempt_question.private_key_snapshot.get("correct_option_id")
         return next((x["text"] for x in item.attempt_question.public_snapshot.get("options", [])
                      if x["id"] == correct_id), None)
-    payload = {"attempt_id": str(attempt.id), "status": attempt.state,
+    payload = {"attempt_id": str(attempt.id), "exam_title": attempt.title, "status": attempt.state,
         "scored_marks": str(grade.scored_marks), "scored_possible_marks": str(grade.scored_possible_marks),
         "ungraded_possible_marks": str(grade.ungraded_possible_marks),
         "final_percentage": str(grade.final_percentage) if grade.final_percentage is not None else None,
