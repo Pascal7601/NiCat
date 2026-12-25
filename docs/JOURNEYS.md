@@ -195,3 +195,19 @@ Use a fresh Compose project, a free local port and a machine with Node, Playwrig
 ```
 
 Expect one passing test. A skipped test means the isolation flag or temporary credential was missing. The test writes synthetic exam preview, pending and final screenshots under `frontend/test-results/`. It disables traces, video and automatic failure screenshots. The stack stops on exit and retains the disposable project volumes.
+
+## M5 onboarding and navigation (#21)
+
+A student can open Contribute while signed out, create an account, sign in and return to the programme and unit selectors. Registration only carries approved student paths. Programme selection belongs to the submission. It does not enrol the student or restrict practice. The BBIT pilot uses an unverified historical catalogue.
+
+The dashboard prioritises resuming an attempt. Otherwise it offers untimed Practice and timed Exams. Performance opens results and marking status. Contribute is visible with uploads or historical notes enabled. Staff navigation puts Review questions and Question bank immediately after Overview when permitted. Old documents, generation, past papers and contributions bookmarks redirect to review. Explicit archive links still require the corresponding permission.
+
+### Repeat the browser checks
+
+Use a disposable, migrated PostgreSQL database. Run `python backend/manage.py seed_pilot_catalogue` and start Django with staff workspace, document intake and question generation enabled and `NICAT_QUESTION_AI_PROVIDER=mock`. Point a non-demo Next.js build at this API. From the frontend directory run the following against that instance, adjusting the origin as needed.
+
+```bash
+NICAT_E2E_DATABASE_ISOLATED=yes NICAT_E2E_ONBOARDING=yes NICAT_E2E_ORIGIN=http://localhost:3000 npm run test:e2e -- onboarding
+```
+
+The student test creates a synthetic account, selects each of the three BBIT units, checks dashboard destinations and verifies staff access is denied. The staff test uses a simulated overview to check menu order and archive restrictions, with real Next.js redirects for all four bookmarks.

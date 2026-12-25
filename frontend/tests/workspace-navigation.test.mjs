@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {staffReturnPath} from '../lib/staff-login-next.mjs';
+import {staffReturnPath, studentReturnQuery} from '../lib/staff-login-next.mjs';
 
 test('use the correct home page for each role and preserve valid deep links', () => {
   assert.equal(staffReturnPath('', '/staff'), '/staff');
@@ -16,5 +16,12 @@ test('use the correct home page for each role and preserve valid deep links', ()
 test('reject unexpected or external sign-in destinations even for staff', () => {
   for (const path of ['//example.org', '/staff/questions?url=other', '/results/invalid', '/login', '/api/auth/logout']) {
     assert.equal(staffReturnPath('?next=' + encodeURIComponent(path), '/staff'), '/dashboard');
+  }
+});
+
+test('registration carries only approved student links across authentication', () => {
+  assert.equal(studentReturnQuery('?next=%2Fpractice&email=discard'), '?next=%2Fpractice');
+  for (const path of ['/staff', '/staff/questions', '/review', '//other.test', '/api', '/login']) {
+    assert.equal(studentReturnQuery('?next=' + encodeURIComponent(path)), '');
   }
 });

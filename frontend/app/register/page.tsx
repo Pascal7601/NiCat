@@ -1,10 +1,17 @@
 'use client';
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { studentReturnQuery } from '@/lib/staff-login-next.mjs';
 import Link from 'next/link';
 import { isDemo } from '@/lib/preview';
 import { Notice } from '@/components/Shell';
 export default function Register() {
+  return <Suspense fallback={<p role="status">Loading…</p>}><AuthForm /></Suspense>;
+}
+
+function AuthForm() {
+  const params = useSearchParams();
+  const destination = studentReturnQuery(params.toString());
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -38,7 +45,7 @@ export default function Register() {
           typeof first === 'string' ? first : 'Could not create the account. Please try again.',
         );
       }
-      router.replace('/login');
+      router.replace('/login' + destination + (destination ? '&' : '?') + 'created=1');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Registration failed');
     } finally {
@@ -52,7 +59,7 @@ export default function Register() {
           <span className="brand-mark">N</span> NiCat
         </Link>
         <h1>Create your account</h1>
-        <p className="subhead">Start preparing with structured university-style practice.</p>
+        <p className="subhead">Create a student account. You can start practicing as soon as you sign in.</p>
         {isDemo && <Notice>Preview mode — no user accounts will be created.</Notice>}
         <div className="card">
           <form onSubmit={submit}>
@@ -101,7 +108,7 @@ export default function Register() {
           </form>
         </div>
         <div className="footer-note">
-          Already registered? <Link href="/login">Sign in</Link>
+          Already registered? <Link href={'/login' + destination}>Sign in</Link>
         </div>
       </div>
     </main>
