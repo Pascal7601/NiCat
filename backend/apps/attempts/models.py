@@ -66,6 +66,16 @@ class StudentResponse(UUIDModel):
     selected_option_id = models.UUIDField(null=True, blank=True)
     text_answer = models.TextField(blank=True)
     saved_at = models.DateTimeField(auto_now=True)
+    checked_at = models.DateTimeField(null=True, blank=True, editable=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                name="checked_response_requires_choice",
+                condition=models.Q(checked_at__isnull=True) | models.Q(selected_option_id__isnull=False),
+            ),
+        ]
+
 
 class Grade(UUIDModel):
     attempt = models.OneToOneField(Attempt, on_delete=models.PROTECT, related_name="grade")

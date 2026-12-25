@@ -63,6 +63,8 @@ export const route = {
     attempt: (id: string) => `/api/nicat/attempts/${encodeURIComponent(id)}/`,
     save: (a: string, q: string) =>
         `/api/nicat/attempts/${encodeURIComponent(a)}/responses/${encodeURIComponent(q)}/`,
+    checkPracticeAnswer: (a: string, q: string) =>
+        `/api/nicat/attempts/${encodeURIComponent(a)}/responses/${encodeURIComponent(q)}/check/`,
     submit: (a: string) =>
         `/api/nicat/attempts/${encodeURIComponent(a)}/submit/`,
     result: (a: string) =>

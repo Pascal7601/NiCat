@@ -10,8 +10,15 @@ from apps.exams.models import ExamVersion
 
 from .models import Attempt, AttemptQuestion, Grade, StudentResponse
 from .practice import MAX_COUNT, PoolShortage, catalogue, select_practice
-from .serializers import PracticeSerializer, SaveResponseSerializer
-from .services import AttemptConflict, save_response, start_attempt, submit_attempt
+from .serializers import CheckPracticeAnswerSerializer, PracticeSerializer, SaveResponseSerializer
+from .services import (
+    AttemptConflict,
+    check_practice_answer,
+    checked_feedback,
+    save_response,
+    start_attempt,
+    submit_attempt,
+)
 
 
 def safe_error(exc):
@@ -30,18 +37,43 @@ def student_attempt(attempt_id, student):
 
 def attempt_payload(attempt):
     parts = AttemptQuestion.objects.filter(attempt=attempt).order_by("position")
-    responses = {str(r.attempt_question_id): r for r in
-        StudentResponse.objects.filter(attempt_question__attempt=attempt)}
+    responses = {r.attempt_question_id: r for r in StudentResponse.objects.filter(attempt_question__attempt=attempt)}
+    questions = []
+    for item in parts:
+        response = responses.get(item.pk)
+        question = {"id": str(item.pk), "position": item.position, **item.public_snapshot, "response": None}
+        if response:
+            question["response"] = {
+                "selected_option_id": str(response.selected_option_id) if response.selected_option_id else None,
+                "text_answer": response.text_answer,
+            }
+            if attempt.mode == Attempt.Mode.PRACTICE and response.checked_at:
+                question["feedback"] = checked_feedback(item, response)
+        questions.append(question)
     return {
         "id": str(attempt.id),
         "mode": attempt.mode, "exam_title": attempt.title,
         "status": attempt.state,
         "started_at": attempt.started_at.isoformat(), "deadline_at": attempt.deadline_at.isoformat() if attempt.deadline_at else None,
         "submitted_at": attempt.submitted_at.isoformat() if attempt.submitted_at else None,
-        "questions": [{"id": str(q.id), "position": q.position, **q.public_snapshot,
-            "response": {"selected_option_id": str(responses[str(q.id)].selected_option_id) if responses[str(q.id)].selected_option_id else None,
-                         "text_answer": responses[str(q.id)].text_answer} if str(q.id) in responses else None}
-            for q in parts]}
+        "questions": questions,
+    }
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def check_answer(request, attempt_id, question_id):
+    """Lock a saved practice choice and return feedback for this question only."""
+    serializer = CheckPracticeAnswerSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    try:
+        feedback = check_practice_answer(
+            attempt_id=attempt_id, student=request.user, question_id=question_id,
+            selected_option_id=serializer.validated_data["selected_option_id"],
+        )
+    except (Attempt.DoesNotExist, AttemptQuestion.DoesNotExist, AttemptConflict, DjangoValidationError) as exc:
+        return safe_error(exc)
+    return Response(feedback)
 
 
 @api_view(["POST"])

@@ -104,9 +104,48 @@ def save_response(*, attempt_id: UUID, student, question_id: UUID,
         text_answer = ""
     elif selected_option_id is not None:
         raise ValidationError("This question requires a written answer")
+    if StudentResponse.objects.filter(attempt_question=item, checked_at__isnull=False).exists():
+        raise AttemptConflict("This answer was already checked and cannot be changed.")
     response, _ = StudentResponse.objects.update_or_create(attempt_question=item,
         defaults={"selected_option_id": selected_option_id, "text_answer": text_answer})
     return response
+
+
+def checked_feedback(item, response):
+    """Only the checked MCQ's frozen, student-facing feedback may be returned."""
+    if not response.checked_at or item.public_snapshot["kind"] != QuestionRevision.Kind.SINGLE_CHOICE:
+        return None
+    correct_id = item.private_key_snapshot["correct_option_id"]
+    correct = next(option for option in item.public_snapshot["options"] if option["id"] == correct_id)
+    return {
+        "checked_at": response.checked_at.isoformat(),
+        "selected_option_id": str(response.selected_option_id),
+        "is_correct": str(response.selected_option_id) == correct_id,
+        "correct_option_id": correct_id,
+        "correct_answer": correct["text"],
+        "explanation": item.private_key_snapshot.get("explanation") or None,
+    }
+
+
+@transaction.atomic
+def check_practice_answer(*, attempt_id: UUID, student, question_id: UUID, selected_option_id: UUID):
+    # All writers lock the attempt first, including autosave and final submission.
+    attempt = Attempt.objects.select_for_update().get(pk=attempt_id, student=student)
+    if attempt.mode != Attempt.Mode.PRACTICE or attempt.state != Attempt.State.IN_PROGRESS:
+        raise AttemptConflict("Answer checking is available only during untimed practice.")
+    item = AttemptQuestion.objects.get(pk=question_id, attempt=attempt)
+    if item.public_snapshot["kind"] != QuestionRevision.Kind.SINGLE_CHOICE:
+        raise AttemptConflict("Only single-choice questions can be checked.")
+    options = {option["id"] for option in item.public_snapshot["options"]}
+    if str(selected_option_id) not in options:
+        raise ValidationError("Selected option does not belong to this question")
+    response = StudentResponse.objects.filter(attempt_question=item).first()
+    if not response or response.selected_option_id != selected_option_id:
+        raise AttemptConflict("Your saved choice does not match. Refresh and confirm your answer.")
+    if not response.checked_at:
+        response.checked_at = timezone.now()
+        response.save(update_fields=["checked_at"])
+    return checked_feedback(item, response)
 
 
 @transaction.atomic

@@ -76,7 +76,16 @@ export interface StudentAnswer {
     selected_option_id: UUID | null;
     text_answer: string;
 }
+export interface PracticeFeedback {
+    checked_at: string;
+    selected_option_id: UUID;
+    is_correct: boolean;
+    correct_option_id: UUID;
+    correct_answer: string;
+    explanation: string | null;
+}
 export interface AttemptQuestion {
+    feedback?: PracticeFeedback;
     id: UUID;
     position: number;
     kind: QuestionKind;
@@ -244,6 +253,12 @@ export class NiCatApi {
                 method: "PUT",
                 body: JSON.stringify({ selected_option_id: selectedOptionID }),
             },
+        );
+    }
+    checkPracticeAnswer(attemptID: UUID, questionID: UUID, selectedOptionID: UUID) {
+        return this.request<PracticeFeedback>(
+            `/attempts/${attemptID}/responses/${questionID}/check/`,
+            { method: "POST", body: JSON.stringify({ selected_option_id: selectedOptionID }) },
         );
     }
     saveWritten(attemptID: UUID, questionID: UUID, textAnswer: string) {

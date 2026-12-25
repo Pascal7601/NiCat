@@ -11,3 +11,11 @@ test('practice exposes counts and server-selected sessions only', () => {
   assert.equal(permitted('GET', '/practice/sessions/'), false);
   assert.equal(permitted('GET', '/practice/questions/'), false);
 });
+
+test('checking a practice answer requires POST and two UUIDs', () => {
+  const path = `/attempts/${id}/responses/${id}/check/`;
+  assert.equal(permitted('POST', path), true);
+  for (const method of ['GET', 'PUT', 'DELETE']) assert.equal(permitted(method, path), false);
+  assert.equal(permitted('POST', path.replace(id, 'all')), false);
+  assert.equal(permitted('POST', path.replace('/check/', '/answer-key/')), false);
+});
