@@ -93,6 +93,9 @@ export interface Submission {
     result_url: string;
 }
 export interface GradeItem {
+    prompt?: string;
+    selected_answer?: string | null;
+    outcome?: "correct" | "incorrect" | "unanswered";
     question_id: UUID;
     status: "pending_review" | "final";
     awarded: string | null;
@@ -101,7 +104,15 @@ export interface GradeItem {
     correct_answer: string | null;
     student_feedback?: string | null;
 }
+export interface PracticeSummary {
+    title: string;
+    correct: number;
+    incorrect: number;
+    unanswered: number;
+    retry_count: number;
+}
 export interface GradeResult {
+    practice_summary?: PracticeSummary;
     attempt_id: UUID;
     status: AttemptStatus;
     scored_marks: string;

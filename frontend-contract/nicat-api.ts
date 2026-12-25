@@ -40,11 +40,22 @@ export interface Attempt {
 }
 export interface Submission { id: UUID; status: AttemptStatus; result_url: string }
 export interface GradeResultItem {
+  prompt?: string;
+  selected_answer?: string | null;
+  outcome?: "correct" | "incorrect" | "unanswered";
   question_id: UUID; status: "pending_review" | "final";
   awarded: DecimalString | null; possible: DecimalString;
   explanation: string | null; correct_answer: string | null;
 }
+export interface PracticeSummary {
+  title: string;
+  correct: number;
+  incorrect: number;
+  unanswered: number;
+  retry_count: number;
+}
 export interface GradeResult {
+  practice_summary?: PracticeSummary;
   attempt_id: UUID; status: AttemptStatus; scored_marks: DecimalString;
   scored_possible_marks: DecimalString; ungraded_possible_marks: DecimalString;
   final_percentage: DecimalString | null; items: GradeResultItem[];
@@ -128,6 +139,9 @@ export class NiCatApi {
   }
   submit(attemptID: UUID) {
     return this.request<Submission>(`/attempts/${attemptID}/submit/`, { method: "POST" });
+  }
+  retryPractice(attemptID: UUID) {
+    return this.request<Attempt>(`/attempts/${attemptID}/retry/`, { method: "POST" });
   }
   result(attemptID: UUID) { return this.request<GradeResult>(`/attempts/${attemptID}/result/`); }
   history() { return this.request<AttemptHistory[]>("/me/attempts/"); }

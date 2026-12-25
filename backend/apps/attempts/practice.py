@@ -11,6 +11,7 @@ from apps.question_generation.validation import normalize
 from apps.questions.models import ChoiceOption, QuestionRevision
 from apps.resources.models import SourceDocument
 
+from .models import Attempt
 from .services import AttemptConflict, start_practice
 
 MAX_COUNT = 50
@@ -62,8 +63,12 @@ def _eligible(rev):
             and len(labels) == len(options) and "" not in labels and sum(o.is_correct for o in options) == 1)
 
 
-def _pool(unit=None, topic=None):
+def _pool(unit=None, topic=None, *, ids=None, lock=False):
     revisions = _published_mcqs()
+    if ids is not None:
+        revisions = revisions.filter(pk__in=ids)
+    if lock:
+        revisions = revisions.select_for_update(of=("self", "question"))
     if unit:
         revisions = revisions.filter(question__topic__unit=unit)
     if topic:
@@ -102,15 +107,56 @@ def select_practice(*, student, unit, topic, count):
     if len(pool) < count:
         raise PoolShortage(len(pool))
     ids = sample(list(pool.values()), count)
+    bank = _locked_bank(unit, ids, topic)
+    if len(bank) != count:
+        raise AttemptConflict("Practice availability changed. Refresh and try again.")
+    return start_practice(student=student, unit=unit, revisions=[bank[pk] for pk in ids])
+
+
+def _locked_bank(unit, ids, topic=None):
     # Serialize with withdrawal and rights changes, then recheck before freezing.
     sources = GeneratedQuestionCandidate.objects.filter(bank_revision_id__in=ids).values("job__document_id")
     references = QuestionRevision.objects.filter(pk__in=ids).values("source_reference__document_id")
     for model, keys in [(DocumentSubmission, sources), (SourceDocument, references)]:
         list(model.objects.select_for_update().filter(pk__in=keys).order_by("pk").values_list("pk", flat=True))
-    selected = _published_mcqs().filter(pk__in=ids, question__topic__unit=unit)
-    if topic:
-        selected = selected.filter(question__topic=topic)
-    bank = {rev.pk: rev for rev in selected.select_for_update(of=("self", "question")) if _eligible(rev)}
-    if len(bank) != count:
-        raise AttemptConflict("Practice availability changed. Refresh and try again.")
-    return start_practice(student=student, unit=unit, revisions=[bank[pk] for pk in ids])
+    return {rev.pk: rev for _, rev in _pool(unit, topic, ids=ids, lock=True)}
+
+
+def review_practice(items):
+    """Use frozen responses and grades for review. Only retry availability is live."""
+    counts = {"correct": 0, "incorrect": 0, "unanswered": 0}
+    reviews = []
+    missed = []
+    for item in items:
+        question = item.attempt_question
+        choice = getattr(getattr(question, "response", None), "selected_option_id", None)
+        outcome = "unanswered" if choice is None else (
+            "correct" if item.marks_awarded == item.possible_marks else "incorrect"
+        )
+        counts[outcome] += 1
+        if outcome != "correct":
+            missed.append(question.revision_id)
+        snapshot = question.public_snapshot
+        selected = next((o["text"] for o in snapshot["options"] if o["id"] == str(choice)), None)
+        reviews.append({"prompt": snapshot["prompt"], "selected_answer": selected, "outcome": outcome})
+    return counts, reviews, missed
+
+
+def practice_summary(attempt, items):
+    counts, reviews, missed = review_practice(items)
+    available = sum(1 for _ in _pool(attempt.practice_unit, ids=missed)) if missed else 0
+    return {**counts, "retry_count": available, "title": attempt.title}, reviews
+
+
+@transaction.atomic
+def retry_missed(*, student, attempt_id):
+    attempt = Attempt.objects.select_for_update().get(pk=attempt_id, student=student)
+    if attempt.mode != Attempt.Mode.PRACTICE or attempt.state != Attempt.State.GRADED_FINAL:
+        raise AttemptConflict("Only completed practice sessions can be retried.")
+    items = attempt.grade.items.select_related("attempt_question__response").order_by("attempt_question__position")
+    _, _, missed = review_practice(items)
+    bank = _locked_bank(attempt.practice_unit, missed) if missed else {}
+    if not bank:
+        raise AttemptConflict("No missed questions are currently available for retry.")
+    return start_practice(student=student, unit=attempt.practice_unit,
+                          revisions=[bank[pk] for pk in missed if pk in bank])

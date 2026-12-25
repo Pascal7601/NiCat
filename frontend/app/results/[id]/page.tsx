@@ -1,5 +1,6 @@
 "use client";
 
+import PracticeResult from "./PracticeResult";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 
@@ -24,6 +25,13 @@ export default function ResultDetail() {
     );
 
     const isFinalized = data?.status === "graded_final";
+
+    if (isFinalized && data?.practice_summary) {
+        return <Shell section="results">
+            <PracticeResult key={data.attempt_id} result={data} summary={data.practice_summary}
+                tutor={!!tutor && !isDemo} />
+        </Shell>;
+    }
 
     return (
         <Shell section="results">

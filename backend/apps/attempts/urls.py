@@ -12,6 +12,7 @@ urlpatterns = [
     path("attempts/<uuid:attempt_id>/responses/<uuid:question_id>/", views.save, name="attempt-save"),
     path("attempts/<uuid:attempt_id>/responses/<uuid:question_id>/check/", views.check_answer, name="practice-check"),
     path("attempts/<uuid:attempt_id>/submit/", views.submit, name="attempt-submit"),
+    path("attempts/<uuid:attempt_id>/retry/", views.practice_retry, name="practice-retry"),
     path("attempts/<uuid:attempt_id>/result/", views.result, name="attempt-result"),
     path("me/attempts/", views.history, name="attempt-history"),
 ]

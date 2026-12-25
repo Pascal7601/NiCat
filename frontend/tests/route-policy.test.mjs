@@ -19,3 +19,10 @@ test('checking a practice answer requires POST and two UUIDs', () => {
   assert.equal(permitted('POST', path.replace(id, 'all')), false);
   assert.equal(permitted('POST', path.replace('/check/', '/answer-key/')), false);
 });
+
+test('retry accepts only POST for one attempt', () => {
+  const path = `/attempts/${id}/retry/`;
+  assert.equal(permitted('POST', path), true);
+  for (const method of ['GET', 'PUT', 'DELETE']) assert.equal(permitted(method, path), false);
+  assert.equal(permitted('POST', '/attempts/all/retry/'), false);
+});

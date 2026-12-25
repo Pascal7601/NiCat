@@ -123,3 +123,11 @@ The feedback panel receives keyboard focus and identifies the result and your ch
 If the connection drops during checking, select **Reload session** before continuing. The server might already have locked the answer. Reloading also resolves a conflict if another tab changed the saved choice.
 
 Run `npm run test:e2e -- practice-screen.spec.ts` from `frontend` to verify keyboard checking, feedback, failed checks, restored locks, missing explanations and timed exam isolation. For a live check, use two seeded questions. Check a wrong answer, reload, check a correct answer on the next question and reload again. Verify both selections are locked and submit to reach results.
+
+## Review practice and retry missed questions (#17)
+
+After submitting practice, open the result from **My results**. The percentage uses marks. The three counts describe questions, so a skipped question appears only under unanswered. The review shows the saved choice, correct answer and explanation from that session.
+
+**Retry missed questions** starts a separate untimed session containing eligible wrong and unanswered questions in their original order. Each starts blank and unlocked. The original grade remains in history. A withdrawn, superseded or exam-reserved question can still be reviewed in the original result but cannot enter the retry. A perfect score or empty eligible set has no retry button. If the request is interrupted, check history before launching another session.
+
+For a local check, submit two seeded questions with one wrong answer and one right answer. Retry the single missed question, answer it correctly and verify that the new score is 100% while the first result remains 50%. Run `pytest -q backend/tests/test_practice_bank.py` against disposable PostgreSQL and `npm run test:e2e -- practice-result.spec.ts` from `frontend` for withdrawal, skip, ownership, stale availability and perfect-score coverage.

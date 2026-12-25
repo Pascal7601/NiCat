@@ -111,6 +111,9 @@ export interface Submission {
     result_url: string;
 }
 export interface GradeResultItem {
+    prompt?: string;
+    selected_answer?: string | null;
+    outcome?: "correct" | "incorrect" | "unanswered";
     question_id: UUID;
     status: "pending_review" | "final";
     awarded: DecimalString | null;
@@ -118,7 +121,15 @@ export interface GradeResultItem {
     explanation: string | null;
     correct_answer: string | null;
 }
+export interface PracticeSummary {
+    title: string;
+    correct: number;
+    incorrect: number;
+    unanswered: number;
+    retry_count: number;
+}
 export interface GradeResult {
+    practice_summary?: PracticeSummary;
     attempt_id: UUID;
     status: AttemptStatus;
     scored_marks: DecimalString;
@@ -274,6 +285,9 @@ export class NiCatApi {
         return this.request<Submission>(`/attempts/${attemptID}/submit/`, {
             method: "POST",
         });
+    }
+    retryPractice(attemptID: UUID) {
+        return this.request<Attempt>(`/attempts/${attemptID}/retry/`, { method: "POST" });
     }
     result(attemptID: UUID) {
         return this.request<GradeResult>(`/attempts/${attemptID}/result/`);
