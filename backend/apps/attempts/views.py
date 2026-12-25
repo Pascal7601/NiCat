@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from apps.exams.models import ExamVersion
 
 from .models import Attempt, AttemptQuestion, Grade, StudentResponse
-from .practice import MAX_COUNT, PoolShortage, catalogue, select_practice
+from .practice import MAX_COUNT, PoolShortage, catalogue, practice_summary, retry_missed, select_practice
 from .serializers import CheckPracticeAnswerSerializer, PracticeSerializer, SaveResponseSerializer
 from .services import (
     AttemptConflict,
@@ -124,7 +124,7 @@ def result(request, attempt_id):
     grade = Grade.objects.filter(attempt=attempt).first()
     if not grade:
         return Response({"code": "not_submitted", "message": "Submit the attempt first"}, status=409)
-    items = list(grade.items.select_related("attempt_question", "attempt_question__revision").order_by("attempt_question__position"))
+    items = list(grade.items.select_related("attempt_question__response").order_by("attempt_question__position"))
     # Withhold all explanations until every written response has been marked.
     # This prevents leakage of expected answers while review is pending.
     reveal = attempt.explanations_released
@@ -134,7 +134,7 @@ def result(request, attempt_id):
         correct_id = item.attempt_question.private_key_snapshot.get("correct_option_id")
         return next((x["text"] for x in item.attempt_question.public_snapshot.get("options", [])
                      if x["id"] == correct_id), None)
-    return Response({"attempt_id": str(attempt.id), "status": attempt.state,
+    payload = {"attempt_id": str(attempt.id), "status": attempt.state,
         "scored_marks": str(grade.scored_marks), "scored_possible_marks": str(grade.scored_possible_marks),
         "ungraded_possible_marks": str(grade.ungraded_possible_marks),
         "final_percentage": str(grade.final_percentage) if grade.final_percentage is not None else None,
@@ -148,7 +148,24 @@ def result(request, attempt_id):
                         if attempt.state == Attempt.State.GRADED_FINAL
                         else None
                     ),}
-                  for i in items]})
+                  for i in items]}
+    if attempt.mode == Attempt.Mode.PRACTICE and reveal:
+        payload["practice_summary"], reviews = practice_summary(attempt, items)
+        for entry, review in zip(payload["items"], reviews, strict=True):
+            entry.update(review)
+    return Response(payload)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def practice_retry(request, attempt_id):
+    if request.data:
+        return Response({"message": "Retry uses only the original session."}, status=400)
+    try:
+        attempt = retry_missed(student=request.user, attempt_id=attempt_id)
+    except (Attempt.DoesNotExist, AttemptConflict) as exc:
+        return safe_error(exc)
+    return Response(attempt_payload(attempt), status=status.HTTP_201_CREATED)
 
 
 

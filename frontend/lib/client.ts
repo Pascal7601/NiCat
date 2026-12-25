@@ -67,6 +67,8 @@ export const route = {
         `/api/nicat/attempts/${encodeURIComponent(a)}/responses/${encodeURIComponent(q)}/check/`,
     submit: (a: string) =>
         `/api/nicat/attempts/${encodeURIComponent(a)}/submit/`,
+    retryPractice: (a: string) =>
+        `/api/nicat/attempts/${encodeURIComponent(a)}/retry/`,
     result: (a: string) =>
         `/api/nicat/attempts/${encodeURIComponent(a)}/result/`,
     reviewQueue: "/api/nicat/review/pending/",

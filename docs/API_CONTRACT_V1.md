@@ -38,12 +38,23 @@ Pagination follows DRF `{count,next,previous,results}` with default page size 20
 | PUT | `/attempts/{attempt_id}/responses/{question_id}/` | Bearer, owner | Save `{selected_option_id:uuid|null}` **or** `{text_answer:string}`; 200 `{saved_at}` |
 | POST | `/attempts/{attempt_id}/responses/{question_id}/check/` | Bearer, owner | Check and lock a saved practice choice with `{"selected_option_id":"<uuid>"}`. Returns feedback (200). |
 | POST | `/attempts/{attempt_id}/submit/` | Bearer, owner | Idempotent finalization; returns `{id,status,result_url}` |
+| POST | `/attempts/{attempt_id}/retry/` | Bearer, owner | Empty body. Create a new untimed practice session for eligible misses (201). |
 | GET | `/attempts/{attempt_id}/result/` | Bearer, owner | Grade summary, item results, explanations if final and enabled |
 | GET | `/me/attempts/` | Bearer | Array of up to 50 recent attempts |
 
 **Attempt states:** `in_progress -> grading_pending -> graded_final`, or `in_progress -> graded_final` if no pending written answers. `expired` reserved; current implementation rejects late writes but permits submission of autosaved answers after the deadline. **Auto-submit at deadline is not yet implemented.** Repeated submission returns the same finalized attempt without a second grade row. Cross-user attempt IDs yield 404.
 
 **Question snapshots:** `id`, `position`, `kind`, `prompt`, `marks` (decimal string), `topic`, `provenance`, `options:[{id,text}]` and optional saved `response`. Before submission, timed exams and unchecked practice questions omit correct answers and explanations. Rubrics remain private. Checked practice questions include `feedback` on reload. A submitted result includes `scored_marks`, `scored_possible_marks`, `ungraded_possible_marks`, `final_percentage` (`null` while written review pending), and per-item `awarded`, `possible`, `status`, `correct_answer`/`explanation` (only after finalization if release setting allows).
+
+### Practice results and retries
+
+Final practice results add `practice_summary` with `title`, `correct`, `incorrect`, `unanswered` and `retry_count`. Each item adds the frozen `prompt`, `selected_answer` (text or null) and `outcome` (correct, incorrect or unanswered). Existing marks and percentages are unchanged. Exam results omit these additions.
+
+Retry uses the original missed revisions, including unanswered items. The server checks current practice eligibility again at launch. Availability may decrease between GET and POST. A successful POST returns a fresh attempt with independent question IDs, no saved answers and no feedback. Each POST starts a separate session. Check history before repeating a request with an unknown outcome.
+
+- **400** for supplied selection parameters in the request body.
+- **404** for an unknown or unowned attempt.
+- **409** for a timed exam, unfinished session or no eligible misses.
 
 ### Checking a practice answer
 

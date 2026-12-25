@@ -25,6 +25,7 @@ export const ALLOWED = {
         new RegExp(`^/exams/${U}/attempts/$`),
         new RegExp(`^/attempts/${U}/responses/${U}/check/$`),
         new RegExp(`^/attempts/${U}/submit/$`),
+        new RegExp(`^/attempts/${U}/retry/$`),
 
         // Staff marking
         new RegExp(`^/review/grade-items/${U}/mark/$`),

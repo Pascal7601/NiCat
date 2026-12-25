@@ -185,3 +185,61 @@ def test_check_rejects_exam_and_question_from_another_session(bank, sample_exam)
     practice = client.post(START, {"unit_id": str(unit.pk), "count": 1}, format="json").data
     mixed = path.replace(timed["id"], practice["id"]) + "check/"
     assert client.post(mixed, payload, format="json").status_code == 404
+
+
+def test_summary_retry_preserves_grade_and_rechecks_eligibility(bank, users, sample_exam):
+    client, unit, add = bank
+    for prompt in ["Right", "Wrong", "Skipped", "Retired"]:
+        add(prompt)
+    original = client.post(START, {"unit_id": str(unit.pk), "count": 4}, format="json").data
+    root = f"/api/v1/attempts/{original['id']}/"
+    assert client.post(root + "retry/").status_code == 409
+    for q in original["questions"]:
+        if q["prompt"] in {"Right", "Wrong"}:
+            answer = q["options"][int(q["prompt"] == "Wrong")]["id"]
+            path = root + f"responses/{q['id']}/"
+            assert client.put(path, {"selected_option_id": answer}, format="json").status_code == 200
+            assert client.post(path + "check/", {"selected_option_id": answer}, format="json").status_code == 200
+    assert client.post(root + "submit/").status_code == 200
+    result = client.get(root + "result/").data
+    assert result["practice_summary"] == {"title": f"Practice · {unit.title}", "correct": 1,
+                                          "incorrect": 1, "unanswered": 2, "retry_count": 3}
+    assert result["final_percentage"] == "25.00"
+    review = {i["prompt"]: i for i in result["items"]}
+    assert review["Wrong"]["selected_answer"] == "Beta"
+    assert review["Wrong"]["correct_answer"] == "Alpha"
+    assert review["Skipped"]["selected_answer"] is None
+    assert review["Skipped"]["outcome"] == "unanswered"
+    other = APIClient()
+    other.force_authenticate(user=users[1])
+    assert other.post(root + "retry/").status_code == 404
+    assert client.post(root + "retry/", {"ids": ["anything"]}, format="json").status_code == 400
+    QuestionRevision.objects.filter(prompt="Retired").update(status="draft")
+    retry = client.post(root + "retry/")
+    assert retry.status_code == 201, retry.data
+    assert retry.data["id"] != original["id"]
+    assert {q["prompt"] for q in retry.data["questions"]} == {"Wrong", "Skipped"}
+    assert all(not q.get("response") and "feedback" not in q for q in retry.data["questions"])
+    assert "correct_answer" not in str(retry.data)
+    assert client.post(f"/api/v1/attempts/{retry.data['id']}/submit/").status_code == 200
+    result["practice_summary"]["retry_count"] = 2
+    assert client.get(root + "result/").data == result
+    QuestionRevision.objects.filter(prompt__in=["Wrong", "Skipped"]).update(status="draft")
+    assert client.post(root + "retry/").status_code == 409
+    exam = client.post(f"/api/v1/exams/{sample_exam[0].pk}/attempts/").data
+    assert client.post(f"/api/v1/attempts/{exam['id']}/retry/").status_code == 409
+
+
+def test_perfect_practice_has_no_retry(bank):
+    client, unit, add = bank
+    add("Perfect")
+    data = client.post(START, {"unit_id": str(unit.pk), "count": 1}, format="json").data
+    root = f"/api/v1/attempts/{data['id']}/"
+    q = data["questions"][0]
+    client.put(root + f"responses/{q['id']}/", {"selected_option_id": q["options"][0]["id"]}, format="json")
+    client.post(root + "submit/")
+    result = client.get(root + "result/").data
+    assert result["final_percentage"] == "100.00"
+    assert result["practice_summary"]["retry_count"] == 0
+    assert client.post(root + "retry/").status_code == 409
+    assert Attempt.objects.count() == 1
