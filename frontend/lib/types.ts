@@ -112,6 +112,7 @@ export interface PracticeSummary {
     retry_count: number;
 }
 export interface GradeResult {
+    exam_title?: string;
     practice_summary?: PracticeSummary;
     attempt_id: UUID;
     status: AttemptStatus;

@@ -62,7 +62,7 @@ export default function ResultDetail() {
                     <section className="card" style={{ marginTop: 24 }}>
                         <div className="row between wrap">
                             <div>
-                                <h2>Practice CAT</h2>
+                                <h2>{data.exam_title ?? "Examination"}</h2>
 
                                 <p className="muted">
                                     {isFinalized

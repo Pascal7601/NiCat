@@ -159,3 +159,39 @@ For verification, run `pytest -q backend/tests/test_exam_builder.py` against dis
 Run `pytest -q backend/tests/test_exam_builder.py backend/tests/test_concurrency_postgres.py` against a disposable PostgreSQL instance. The mixed exam awards one objective mark and three of four written marks. It must finish at 80% under either release setting. Verify that late writes and duplicate reviews are rejected, repeated submission preserves a single grade, and practice cannot check or retry timed items. The catalogue must also exclude copies of reserved prompts.
 
 From `frontend`, run `npm run test:e2e -- timed-recovery.spec.ts` with Chromium. These tests simulate network failures and advance the browser clock. The separate `exam-flow` and `written-review` tests require an isolated backend with a test exam and a separate marker. Use the disposable E2E configuration described above. Never run write tests on student data.
+
+## Mixed CAT from staff publication to student results (#20)
+
+The isolated Chromium run used a production Next.js build, Django behind Gunicorn and a fresh PostgreSQL database. It used synthetic academic content, separate browser contexts and live API calls. The fixture creates an ordinary lecturer with exam assembly and marking permissions. The lecturer account has no superuser access. A student registers through the UI.
+
+| Stage | Verified outcome |
+| --- | --- |
+| Publish | The lecturer selects two reviewed questions, reorders them, sets 30 minutes, enables release after grading and publishes through the preview. |
+| Sit the CAT | The student finds the named exam, selects Pop, explains FIFO without giving an example and reloads. Both responses are saved. Practice checking is absent. |
+| Submit | The objective question earns 2/2. The other three marks await review. The student receives no final percentage, correct answers, explanations or reviewer feedback. |
+| Mark | The lecturer finds the same attempt, reads the rubric and awards 2/3 for the correct removal order. The missing example costs one mark. |
+| Reopen | The student opens the original attempt from My results. The result shows 4/5 (80%), the released solution and public feedback. The result payload excludes the rubric and private rationale. |
+
+The initial run on 4764098 reproduced [#48](https://github.com/Pascal7601/NiCat/issues/48). Both result states showed a generic Practice CAT heading. After the fix, the pending and final headings matched the title chosen by the lecturer.
+
+### Repeat in a disposable local stack
+
+Use a fresh Compose project, a free local port and a machine with Node, Playwright Chromium and Docker Compose. Run the following from the repository root in Bash. The test fixture refuses an existing user database. Keep the isolation flag and temporary credential scoped to this shell. No uploaded content, AI provider or separate pilot seed is needed.
+
+```bash
+(
+  set -eu
+  export COMPOSE_PROJECT_NAME="nicat-mock-$(openssl rand -hex 6)"
+  export NICAT_WEB_PORT=3220
+  export NICAT_E2E_ORIGIN="http://localhost:${NICAT_WEB_PORT}"
+  export NICAT_E2E_DATABASE_ISOLATED=yes
+  export NICAT_E2E_MOCK_PASSWORD="$(openssl rand -hex 24)"
+  docker compose up -d --build --wait frontend
+  trap 'docker compose down' EXIT
+  docker compose exec -T -e NICAT_E2E_DATABASE_ISOLATED -e NICAT_E2E_MOCK_PASSWORD backend \
+    python manage.py shell -c 'from tests.seed_mixed_mock import seed; seed()'
+  (cd frontend && npm ci && npm run test:e2e -- mixed-mock.spec.ts)
+)
+```
+
+Expect one passing test. A skipped test means the isolation flag or temporary credential was missing. The test writes synthetic exam preview, pending and final screenshots under `frontend/test-results/`. It disables traces, video and automatic failure screenshots. The stack stops on exit and retains the disposable project volumes.
