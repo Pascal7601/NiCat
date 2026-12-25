@@ -41,6 +41,11 @@ export default function AttemptPage() {
 
     const [busy, setBusy] = useState(false);
 
+    const [failedSave, setFailedSave] = useState<{
+        questionId: string;
+        response: SavedResponse;
+    } | null>(null);
+    const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
 
     const [now, setNow] = useState<number | null>(null);
@@ -67,7 +72,7 @@ export default function AttemptPage() {
         data?.deadline_at && now !== null
             ? Math.max(
                   0,
-                  Math.floor(
+                  Math.ceil(
                       (new Date(data.deadline_at).getTime() - now) / 1000,
                   ),
               )
@@ -87,13 +92,20 @@ export default function AttemptPage() {
             ? (drafts[current.id] ?? current.response?.text_answer ?? "")
             : "";
 
+    // A lost response can mean the server received a change. Even reverting
+    // to the previous text must be confirmed by the server in that case.
+    const uncertain = failedSave?.questionId === current?.id ? failedSave?.response : null;
+    const failed = current?.kind === "single_choice" || uncertain?.text_answer === writtenDraft
+        ? uncertain : null;
+    const unresolvedChoice = !!failed?.selected_option_id && !expired;
+
     const isDirty = Boolean(
         current &&
         current.kind !== "single_choice" &&
-        writtenDraft !== (current.response?.text_answer ?? ""),
+        (uncertain || writtenDraft !== (current.response?.text_answer ?? "")),
     );
 
-    const hasUnsavedText = questions.some(
+    const hasUnsavedText = isDirty || questions.some(
         (question) =>
             question.kind !== "single_choice" &&
             (drafts[question.id] ?? question.response?.text_answer ?? "") !==
@@ -133,6 +145,7 @@ export default function AttemptPage() {
             }
 
             lock.current = true;
+            setFailedSave(null);
             // Show the click immediately. Only a successful save changes the saved answer.
             if (question.kind === "single_choice") setSavingChoice(response.selected_option_id);
             setBusy(true);
@@ -175,6 +188,12 @@ export default function AttemptPage() {
 
                 return true;
             } catch (cause) {
+                if (data.mode === "exam") {
+                    setFailedSave({ questionId: question.id, response });
+                    setActionError(cause instanceof ClientError ? cause.message :
+                        "Save not confirmed. Keep this tab open and retry before time runs out.");
+                    return false;
+                }
                 setActionError(
                     cause instanceof Error
                         ? cause.message
@@ -188,7 +207,7 @@ export default function AttemptPage() {
                 setBusy(false);
             }
         },
-        [data?.id, data?.deadline_at, id, setData],
+        [data?.id, data?.mode, data?.deadline_at, id, setData],
     );
 
     // Debounced written-answer autosave.
@@ -197,6 +216,7 @@ export default function AttemptPage() {
             !current ||
             current.kind === "single_choice" ||
             !isDirty ||
+            failed ||
             expired ||
             busy
         ) {
@@ -211,12 +231,21 @@ export default function AttemptPage() {
         }, 1500);
 
         return () => window.clearTimeout(timer);
-    }, [current?.id, writtenDraft, isDirty, expired, busy, persist]);
+    }, [current?.id, writtenDraft, isDirty, failed, expired, busy, persist]);
+
+    // Never keep sending the same failed draft on a timer. Only the still-open
+    // question may retry on reconnect, and persist checks the deadline again.
+    useEffect(() => {
+        if (!failed || !current || expired || busy) return;
+        const reconnect = () => void persist(current, failed);
+        window.addEventListener("online", reconnect);
+        return () => window.removeEventListener("online", reconnect);
+    }, [current, failed, expired, busy, persist]);
 
     const savedCount = questions.filter(isAnswered).length;
 
     async function changeQuestion(next: number) {
-        if (lock.current || next < 0 || next >= questions.length || !current) {
+        if (lock.current || unresolvedChoice || next < 0 || next >= questions.length || !current) {
             return;
         }
 
@@ -240,6 +269,7 @@ export default function AttemptPage() {
             return;
         }
 
+        setActionError(null);
         setSelected(next);
     }
 
@@ -276,7 +306,7 @@ export default function AttemptPage() {
     }
 
     async function submit() {
-        if (!data || lock.current) return;
+        if (!data || lock.current || unresolvedChoice) return;
 
         // Save the active written answer before submission.
         if (current && isDirty && !expired) {
@@ -299,8 +329,8 @@ export default function AttemptPage() {
         const remaining = Math.max(0, questions.length - countAfterSave);
 
         const warning =
-            expired && hasUnsavedText
-                ? "Time has expired. Unsaved text will " + "NOT be submitted. "
+            expired && (hasUnsavedText || failedSave)
+                ? "Time has expired. Only answers received by the server will count. "
                 : "";
 
         if (
@@ -329,33 +359,35 @@ export default function AttemptPage() {
 
             router.replace(`/results/${id}`);
         } catch (cause) {
-            if (cause instanceof ClientError && cause.status === 409) {
-                const latest = await clientRequest<Attempt>(
-                    route.attempt(id),
-                ).catch(() => null);
-
-                if (latest) {
-                    setData(latest);
-
-                    if (
-                        latest.status === "graded_final" ||
-                        latest.status === "grading_pending"
-                    ) {
-                        router.replace(`/results/${id}`);
-                        return;
-                    }
-                }
+            // The POST may have committed before the connection failed.
+            const latest = await clientRequest<Attempt>(route.attempt(id)).catch(() => null);
+            if (!latest) {
+                setUnconfirmed(id);
+                return;
+            }
+            setData(latest);
+            if (latest.status === "graded_final" || latest.status === "grading_pending") {
+                router.replace(`/results/${id}`);
+                return;
             }
 
             setActionError(
-                cause instanceof Error
+                cause instanceof ClientError
                     ? cause.message
-                    : "Could not submit answers.",
+                    : "The attempt is still open. Check your saved answers and submit again.",
             );
         } finally {
             lock.current = false;
             setBusy(false);
         }
+    }
+
+    if (unconfirmed === id) {
+        return <main className="exam-layout">
+            <h1>Submission not confirmed</h1>
+            <p>Reconnect and check the status of this attempt before continuing.</p>
+            <button className="button" onClick={() => window.location.reload()}>Check submission status</button>
+        </main>;
     }
 
     if (loading) {
@@ -466,7 +498,7 @@ export default function AttemptPage() {
 
             {expired && (
                 <p className="banner-warning" role="alert">
-                    Time is up. New answers are blocked by Django. Use{" "}
+                    Time is up. Only answers saved before the deadline count. Use{" "}
                     <strong>Submit saved answers</strong> to finalize the work
                     already saved.
                 </p>
@@ -565,14 +597,16 @@ export default function AttemptPage() {
                                             rows={9}
                                             maxLength={20000}
                                             value={writtenDraft}
-                                            disabled={busy || expired}
-                                            onChange={(event) =>
+                                            disabled={expired}
+                                            readOnly={busy}
+                                            onChange={(event) => {
+                                                setActionError(null);
                                                 setDrafts((previous) => ({
                                                     ...previous,
                                                     [current.id]:
                                                         event.target.value,
-                                                }))
-                                            }
+                                                }));
+                                            }}
                                         />
 
                                         <div
@@ -585,7 +619,11 @@ export default function AttemptPage() {
                                             >
                                                 {busy
                                                     ? "Saving…"
-                                                    : isDirty
+                                                    : expired && isDirty
+                                                      ? "Time is up. Unsaved changes cannot be sent."
+                                                      : failed
+                                                      ? "Save not confirmed. Retry or reconnect."
+                                                      : isDirty
                                                       ? "Unsaved changes — automatically saves after 1.5 seconds"
                                                       : "All changes saved"}
                                             </span>
@@ -617,11 +655,18 @@ export default function AttemptPage() {
                     </section>
 
                     <RequestError message={actionError ?? error} />
+                    {unresolvedChoice && failed && (
+                        <div className="row wrap">
+                            <span>Unconfirmed choice: {current.options.find(o => o.id === failed.selected_option_id)?.text}</span>
+                            <button className="button secondary" onClick={() => void persist(current, failed)}>Retry save</button>
+                            <button className="button ghost" onClick={() => window.location.reload()}>Reload saved answers</button>
+                        </div>
+                    )}
 
                     <div className="question-actions">
                         <button
                             className="button ghost"
-                            disabled={busy || selected === 0}
+                            disabled={busy || unresolvedChoice || selected === 0}
                             onClick={() => void changeQuestion(selected - 1)}
                         >
                             ← Previous
@@ -629,7 +674,7 @@ export default function AttemptPage() {
 
                         <button
                             className="button"
-                            disabled={busy || selected >= questions.length - 1}
+                            disabled={busy || unresolvedChoice || selected >= questions.length - 1}
                             onClick={() => void changeQuestion(selected + 1)}
                         >
                             Next question →
@@ -659,7 +704,7 @@ export default function AttemptPage() {
                                 className={`${
                                     selected === index ? "current" : ""
                                 } ${isAnswered(question) ? "answered" : ""}`}
-                                disabled={busy}
+                                disabled={busy || unresolvedChoice}
                                 onClick={() => void changeQuestion(index)}
                             >
                                 {index + 1}
@@ -680,7 +725,7 @@ export default function AttemptPage() {
                         <button
                             className="button full"
                             type="button"
-                            disabled={busy || questions.length === 0}
+                            disabled={busy || unresolvedChoice || questions.length === 0}
                             onClick={() => void submit()}
                         >
                             {busy

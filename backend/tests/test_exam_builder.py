@@ -97,3 +97,83 @@ def test_builder_permissions(builder, users):
             denied = as_user(users[0])
             assert denied.get(ROOT + "units/").status_code == 403
             assert denied.post(ROOT + "publish/", draft, format="json").status_code == 403
+
+
+@pytest.mark.parametrize("release", [True, False])
+@override_settings(NICAT_STAFF_WORKSPACE_ENABLED=True)
+def test_timed_attempt_through_last_written_review(builder, bank, users, release):
+    """One objective answer and two written answers across the deadline."""
+    from datetime import timedelta
+
+    from apps.attempts.models import Attempt, Grade, GradeItem
+    from django.utils import timezone
+
+    publisher, draft, mcq = builder
+    student, unit, add = bank
+    marker = as_user(users[2])
+    for prompt in ["Explain FIFO.", "Explain LIFO."]:
+        written = QuestionRevision.objects.create(
+            question=Question.objects.create(topic=mcq.question.topic), kind="written",
+            prompt=prompt, max_marks=2, number=1, provenance="original_practice", explanation="Reviewed notes",
+        )
+        RubricCriterion.objects.create(revision=written, description="Private criterion", max_marks=2, position=1)
+        written.status, written.reviewed_by = "published", mcq.reviewed_by
+        written.save()
+        draft["revision_ids"].append(str(written.pk))
+    draft["show_explanations_after_submit"] = release
+    exam = publisher.post(ROOT + "publish/", draft, format="json").data
+    attempt = student.post(f"/api/v1/exams/{exam['id']}/attempts/").data
+    root = f"/api/v1/attempts/{attempt['id']}/"
+    assert attempt["deadline_at"] and attempt["mode"] == "exam"
+    assert "Private criterion" not in str(attempt) and "correct_option_id" not in str(attempt)
+    choice, first, second = attempt["questions"]
+    path = root + f"responses/{choice['id']}/"
+    selected = {"selected_option_id": choice["options"][0]["id"]}
+    assert student.put(path, selected, format="json").status_code == 200
+    for question in [first, second]:
+        assert student.put(root + f"responses/{question['id']}/",
+                           {"text_answer": "Saved text"}, format="json").status_code == 200
+
+    # A copied prompt and the original revision must both stay outside new practice sessions.
+    add("  WHICH   structure IS fifo? ")
+    assert student.get("/api/v1/practice/catalogue/").data["units"] == []
+    start = student.post("/api/v1/practice/sessions/", {"unit_id": str(unit.pk), "count": 1}, format="json")
+    assert start.status_code == 409
+    assert student.get(root + "result/").status_code == 409
+    assert student.post(root + "retry/").status_code == 409
+    denied = student.post(path + "check/", selected, format="json")
+    assert denied.status_code == 409 and "correct_option_id" not in str(denied.data)
+
+    Attempt.objects.filter(pk=attempt["id"]).update(deadline_at=timezone.now() - timedelta(seconds=1))
+    late = student.put(root + f"responses/{first['id']}/", {"text_answer": "Late answer"}, format="json")
+    assert late.status_code == 409
+    recovered = student.get(root).data["questions"]
+    assert recovered[1]["response"]["text_answer"] == "Saved text"
+    assert all("feedback" not in q for q in recovered)
+    for _ in range(2):
+        assert student.post(root + "submit/").data["status"] == "grading_pending"
+    assert Grade.objects.filter(attempt_id=attempt["id"]).count() == 1
+    assert GradeItem.objects.filter(grade__attempt_id=attempt["id"]).count() == 3
+
+    for question, marks in [(first, "1.00"), (second, "2.00")]:
+        pending = student.get(root + "result/").data
+        assert pending["status"] == "grading_pending" and pending["final_percentage"] is None
+        assert all(not i["correct_answer"] and not i["explanation"] and not i["student_feedback"]
+                   for i in pending["items"])
+        item = GradeItem.objects.get(attempt_question_id=question["id"])
+        review = f"/api/v1/review/grade-items/{item.pk}/mark/"
+        body = {"marks_awarded": marks, "rationale": "Confidential marking note",
+                "student_feedback": "Review the removal order."}
+        assert student.post(review, body, format="json").status_code == 403
+        assert marker.post(review, body, format="json").status_code == 200
+        assert marker.post(review, body, format="json").status_code == 409
+
+    assert student.post(root + "submit/").data["status"] == "graded_final"
+    final = student.get(root + "result/").data
+    assert final["final_percentage"] == "80.00"
+    assert final["items"][0]["correct_answer"] == ("Alpha" if release else None)
+    assert final["items"][1]["explanation"] == ("Reviewed notes" if release else None)
+    assert final["items"][1]["student_feedback"] == "Review the removal order."
+    assert "Confidential marking note" not in str(final) and "Private criterion" not in str(final)
+    assert student.post(root + "retry/").status_code == 409
+    assert student.post(path + "check/", selected, format="json").status_code == 409
