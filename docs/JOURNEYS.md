@@ -211,3 +211,13 @@ NICAT_E2E_DATABASE_ISOLATED=yes NICAT_E2E_ONBOARDING=yes NICAT_E2E_ORIGIN=http:/
 ```
 
 The student test creates a synthetic account, selects each of the three BBIT units, checks dashboard destinations and verifies staff access is denied. The staff test uses a simulated overview to check menu order and archive restrictions, with real Next.js redirects for all four bookmarks.
+
+## M5 dashboard and targeted practice (#23)
+
+The dashboard prioritises the most recent open session in the latest 50 attempts. Recent activity shows the first three entries and links to the longer history. A pending grade has no percentage. A final zero displays as 0%.
+
+Performance shows all-time marks by mode. Topics below the study coach threshold of 75% are sorted by lowest score, with larger samples first on ties. Up to three are shown, prioritising topics with available practice questions. One or two scored questions get a small sample label. The sample counts scored questions, including retries, rather than distinct questions in the bank.
+
+A topic link opens the practice form with the matching unit and topic selected. The student can change the count before starting. The form checks the current catalogue again. If the selection disappeared, the student must reset it or choose another available selection. An empty bank shows the normal empty state. An unavailable performance service leaves history and resume actions accessible.
+
+Run `npm run test:e2e -- dashboard practice-launcher` from the frontend directory with Chromium installed. These browser tests simulate API responses for new accounts, a one-question sample, a zero score, the 75% boundary, unavailable topics, a changed catalogue and a failed performance request.

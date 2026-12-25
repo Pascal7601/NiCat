@@ -163,3 +163,6 @@ export interface MarkWrittenResponse {
     ungraded_possible_marks: string;
     final_percentage: string | null;
 }
+
+type PracticeChoice = { id: string; title: string; count: number };
+export type PracticeCatalogue = { max_count: number; units: (PracticeChoice & { topics: PracticeChoice[] })[] };
