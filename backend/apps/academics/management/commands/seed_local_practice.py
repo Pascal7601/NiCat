@@ -6,6 +6,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.academics.models import Topic
+from apps.academics.pilot import pilot_unit
 from apps.accounts.models import User
 from apps.questions.models import ChoiceOption, Question, QuestionRevision
 
@@ -32,7 +33,7 @@ class Command(BaseCommand):
         reviewer = User.objects.filter(email__iexact=options["reviewer_email"], is_active=True, is_staff=True).first()
         if not reviewer or not reviewer.has_perm("questions.change_questionrevision"):
             raise CommandError("An active staff reviewer with question revision permission is required")
-        topic = Topic.objects.get(unit__slug="mmu-bbit-data-structures-and-algorithms",
+        topic = Topic.objects.get(unit=pilot_unit("Data Structures and Algorithms"),
                                   title="Stacks and queues", parent=None)
         created = 0
         for prompt, options, correct, explanation in QUESTIONS:

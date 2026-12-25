@@ -14,9 +14,9 @@ from apps.academics.models import (
     CurriculumVersion,
     Programme,
     Topic,
-    Unit,
     University,
 )
+from apps.academics.pilot import pilot_unit
 from apps.accounts.models import User
 from apps.exams.models import ExamQuestion, ExamTemplate, ExamVersion
 from apps.questions.models import (
@@ -242,15 +242,7 @@ class Command(BaseCommand):
             ),
         )
 
-        unit, _ = Unit.objects.get_or_create(
-            slug=data["unit"]["slug"],
-            defaults={"title": data["unit"]["title"]},
-        )
-
-        if unit.title != data["unit"]["title"]:
-            raise CommandError(
-                "Existing unit slug has a different title"
-            )
+        unit = pilot_unit(data["unit"]["title"], data["unit"]["slug"])
 
         placement, created = CurriculumUnit.objects.get_or_create(
             curriculum_version=curriculum,
