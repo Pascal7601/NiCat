@@ -10,6 +10,7 @@ type GateStatus = 'checking' | 'allowed' | 'forbidden' | 'disabled' | 'error';
 
 export type StaffPermissions = Record<
   | 'sources'
+  | 'exams'
   | 'questions'
   | 'review_questions'
   | 'tutor'
@@ -30,6 +31,7 @@ type Overview = {
 
 const destinations: Record<string, keyof StaffPermissions> = {
   '/staff/sources': 'sources',
+  '/staff/exams': 'exams',
   '/staff/questions': 'questions',
   '/staff/review-questions': 'review_questions',
   '/staff/tutor': 'tutor',

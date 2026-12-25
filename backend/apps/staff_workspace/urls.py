@@ -1,8 +1,11 @@
 from django.urls import path
 
-from . import question_browser, views
+from . import exam_builder, question_browser, views
 
 urlpatterns = [
+    path("staff/exams/units/", exam_builder.units),
+    path("staff/exams/units/<uuid:unit_id>/", exam_builder.questions),
+    path("staff/exams/publish/", exam_builder.publish),
     path("staff/overview/", views.overview),
     path("staff/sources/units/", views.source_units),
     path("staff/sources/documents/", views.documents),

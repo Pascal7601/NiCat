@@ -37,16 +37,18 @@ async function proxy(request: NextRequest, ctx: Params) {
     const query = request.nextUrl.searchParams;
     let suffix = "";
     if (path === "/exams/" && query.size) {
-        if (
-            query.size !== 1 ||
-            !query.has("unit_id") ||
-            !isUUID(query.get("unit_id") ?? "")
-        )
+        const page = query.get("page");
+        const unit = query.get("unit_id");
+        if (query.size === 1 && page && /^[1-9][0-9]{0,7}$/.test(page)) {
+            suffix = "?page=" + page;
+        } else if (query.size === 1 && unit && isUUID(unit)) {
+            suffix = "?unit_id=" + encodeURIComponent(unit);
+        } else {
             return NextResponse.json(
                 { detail: "Invalid exam filter" },
                 { status: 400, headers: NO_STORE },
             );
-        suffix = "?unit_id=" + encodeURIComponent(query.get("unit_id") ?? "");
+        }
     }
     const access = request.cookies.get(ACCESS_NAME)?.value;
     const refresh = request.cookies.get(REFRESH_NAME)?.value;

@@ -10,7 +10,7 @@ export default function StaffQuestionBank() {
   return (
     <StaffFrame
       title="Published question bank"
-      description="Approved questions appear here immediately. Students see them when they are included in a published exam."
+      description="Approved questions appear here immediately. Eligible questions can enter practice or be selected for a timed exam."
     >
       <div className="row wrap page-actions">
         {permissions.review_questions && (

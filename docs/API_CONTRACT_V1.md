@@ -29,6 +29,20 @@ Passwords are validated by Django. `UserProfile` includes `id`, `email`, `date_j
 
 Pagination follows DRF `{count,next,previous,results}` with default page size 20. Exam list shows **only published active exams**. Exam responses include `id, title, unit_id, duration_seconds, instructions`, **never** question answers or answer rubrics. `Curriculum.is_officially_verified` remains false for archival material.
 
+## Staff exam publication
+
+The workspace must be enabled. Each route requires an authenticated active staff account with all of `questions.view_questionrevision`, `exams.add_examtemplate`, `exams.add_examversion`, `exams.add_examquestion` and `exams.change_examversion`. The overview exposes `permissions.exams`. Missing permission returns 403 and a disabled workspace returns 404.
+
+| Method | Path | Response |
+|---|---|---|
+| GET | `/staff/exams/units/` | Units with published bank entries, each with ID and title |
+| GET | `/staff/exams/units/{unit_id}/` | Usable revisions with ID, topic, kind, prompt, marks and option texts. Keys and rubrics are omitted. |
+| POST | `/staff/exams/publish/` | 201 with the public exam detail. Invalid drafts return 400 without saving a partial exam. |
+
+Send `title` (1–255 characters), `unit_id`, whole `duration_minutes` (1–1440), optional `instructions`, boolean `show_explanations_after_submit` and an ordered, nonempty `revision_ids` array. Publication rechecks current rights, active reviewed revisions, unit membership, answer keys, rubrics and duplicate prompts. Each POST creates a new template and publishes version 1 atomically. No draft is persisted before this request.
+
+The student proxy accepts either a positive `page` number or a `unit_id` UUID on the exam list. Page controls construct local URLs without following backend pagination links.
+
 ## Attempts and results
 
 | Method | Path | Authorization | Purpose |

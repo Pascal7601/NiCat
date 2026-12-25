@@ -2,14 +2,12 @@
 from random import sample
 
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.db.models import Exists, OuterRef
 
-from apps.document_intake.models import DocumentSubmission
 from apps.exams.models import ExamQuestion
-from apps.question_generation.models import GeneratedQuestionCandidate, QuestionGenerationJob
 from apps.question_generation.validation import normalize
-from apps.questions.models import ChoiceOption, QuestionRevision
-from apps.resources.models import SourceDocument
+from apps.questions.bank import lock_sources, published_bank
+from apps.questions.models import QuestionRevision
 
 from .models import Attempt
 from .services import AttemptConflict, start_practice
@@ -23,39 +21,6 @@ class PoolShortage(AttemptConflict):
         super().__init__("Choose fewer questions." if available else "No practice questions available.")
 
 
-def _published_mcqs():
-    # Never fall back to an older MCQ if its replacement is written or restricted.
-    newer = QuestionRevision.objects.filter(
-        question_id=OuterRef("question_id"), number__gt=OuterRef("number"),
-        status=QuestionRevision.Status.PUBLISHED,
-    )
-    reserved = ExamQuestion.objects.filter(revision__question_id=OuterRef("question_id"))
-    # Keep private upload contents and student metadata out of the catalogue query.
-    live_import = GeneratedQuestionCandidate.objects.filter(
-        bank_revision_id=OuterRef("pk"), state=GeneratedQuestionCandidate.State.IMPORTED,
-        job__state=QuestionGenerationJob.State.COMPLETE,
-        job__document__state__in=[DocumentSubmission.State.QUESTIONS, DocumentSubmission.State.APPROVED],
-        job__document__permit_question_generation=True,
-        job__document__unit_id=OuterRef("question__topic__unit_id"),
-        job__document__scan_state=DocumentSubmission.ScanState.CLEAN,
-        job__document__extraction_state=DocumentSubmission.ExtractionState.DONE,
-    ).exclude(job__provider="mock")
-    return (
-        QuestionRevision.objects.filter(
-            Q(generation_candidate__isnull=True) | Exists(live_import),
-            ~Exists(newer), ~Exists(reserved),
-            Q(source_reference__isnull=True) | Q(source_reference__document__rights_status=SourceDocument.Rights.ALLOWED),
-            question__is_active=True, status=QuestionRevision.Status.PUBLISHED,
-            kind=QuestionRevision.Kind.SINGLE_CHOICE, reviewed_by__isnull=False, max_marks__gt=0,
-        )
-        .exclude(provenance=QuestionRevision.Provenance.PAST_PAPER, source_reference__isnull=True)
-        .exclude(provenance=QuestionRevision.Provenance.AI_DRAFT, generation_candidate__isnull=True)
-        .select_related("question__topic__unit")
-        .prefetch_related(Prefetch("options", queryset=ChoiceOption.objects.order_by("position")))
-        .order_by("pk")
-    )
-
-
 def _eligible(rev):
     options = list(rev.options.all())
     labels = {normalize(o.text) for o in options}
@@ -64,7 +29,8 @@ def _eligible(rev):
 
 
 def _pool(unit=None, topic=None, *, ids=None, lock=False):
-    revisions = _published_mcqs()
+    reserved_questions = ExamQuestion.objects.filter(revision__question_id=OuterRef("question_id"))
+    revisions = published_bank().filter(~Exists(reserved_questions), kind=QuestionRevision.Kind.SINGLE_CHOICE)
     if ids is not None:
         revisions = revisions.filter(pk__in=ids)
     if lock:
@@ -114,11 +80,7 @@ def select_practice(*, student, unit, topic, count):
 
 
 def _locked_bank(unit, ids, topic=None):
-    # Serialize with withdrawal and rights changes, then recheck before freezing.
-    sources = GeneratedQuestionCandidate.objects.filter(bank_revision_id__in=ids).values("job__document_id")
-    references = QuestionRevision.objects.filter(pk__in=ids).values("source_reference__document_id")
-    for model, keys in [(DocumentSubmission, sources), (SourceDocument, references)]:
-        list(model.objects.select_for_update().filter(pk__in=keys).order_by("pk").values_list("pk", flat=True))
+    lock_sources(ids)
     return {rev.pk: rev for _, rev in _pool(unit, topic, ids=ids, lock=True)}
 
 

@@ -26,3 +26,14 @@ test('retry accepts only POST for one attempt', () => {
   for (const method of ['GET', 'PUT', 'DELETE']) assert.equal(permitted(method, path), false);
   assert.equal(permitted('POST', '/attempts/all/retry/'), false);
 });
+
+test('staff exam builder exposes only unit reads and the explicit publish action', () => {
+  for (const path of ['/staff/exams/units/', `/staff/exams/units/${id}/`]) {
+    assert.equal(permitted('GET', path), true);
+    assert.equal(permitted('POST', path), false);
+  }
+  assert.equal(permitted('POST', '/staff/exams/publish/'), true);
+  assert.equal(permitted('GET', '/staff/exams/publish/'), false);
+  assert.equal(permitted('GET', '/staff/exams/units/all/'), false);
+  assert.equal(permitted('PUT', `/staff/exams/${id}/`), false);
+});

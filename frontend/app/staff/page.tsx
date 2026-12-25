@@ -23,6 +23,15 @@ const queues = [
     text: 'Browse approved questions by unit, programme or topic.',
   },
   {
+    key: 'exams',
+    count: 'published_exams',
+    label: 'Published exams',
+    title: 'Create exam',
+    path: '/staff/exams',
+    icon: ClipboardCheck,
+    text: 'Choose questions, set the timer and publish a timed exam.',
+  },
+  {
     key: 'marking',
     count: 'marking_pending',
     label: 'Answers pending',

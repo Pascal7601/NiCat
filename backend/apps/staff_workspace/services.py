@@ -10,6 +10,11 @@ from apps.resources.models import SourceDocument
 
 from .models import SourceRightsDecision
 
+EXAM_PERMISSIONS = (
+    "questions.view_questionrevision", "exams.add_examtemplate", "exams.add_examversion",
+    "exams.add_examquestion", "exams.change_examversion",
+)
+
 
 def workspace_permissions(user):
     """Navigation mirrors the API gates. Each action still checks its own permissions."""
@@ -17,6 +22,7 @@ def workspace_permissions(user):
         return {}
     has = user.has_perm
     return {
+        "exams": user.has_perms(EXAM_PERMISSIONS),
         "review_questions": settings.NICAT_DOCUMENT_INTAKE_ENABLED and settings.NICAT_QUESTION_GENERATION_ENABLED
                             and has("question_generation.review_question_candidate"),
         "questions": has("study_tutor.view_tutorexplanation") and has("questions.view_questionrevision"),

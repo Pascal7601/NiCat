@@ -45,6 +45,12 @@ const staffLinks = [
         permission: "questions",
     },
     {
+        href: "/staff/exams",
+        label: "Create exam",
+        icon: ClipboardCheck,
+        permission: "exams",
+    },
+    {
         href: "/staff/tutor",
         label: "AI Tutor review",
         icon: BookOpenCheck,
