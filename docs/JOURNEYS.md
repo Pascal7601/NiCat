@@ -145,3 +145,17 @@ Enable the staff workspace and give an active staff member the five Django permi
 Publishing reserves these questions for exams and excludes matching prompts from new practice sessions. Previously started sessions retain their snapshots. Students may have seen questions in practice before publication. Use fresh material for assessments that require unseen questions.
 
 For verification, run `pytest -q backend/tests/test_exam_builder.py` against disposable PostgreSQL. From `frontend`, run `npm run test:e2e -- exam-builder.spec.ts` with Playwright Chromium. The browser tests use simulated responses. For a live rehearsal use the two local sample questions and a disposable database because publishing removes them from new practice sessions.
+
+## Timed attempts, recovery and marking (#19)
+
+- A written response saves after 1.5 seconds of inactivity. If a save fails, keep the tab open. The current response stays in memory. Edit or retry it, or reconnect before the deadline to retry the unchanged draft. Reloading discards unconfirmed edits.
+- A failed choice keeps the previous confirmed selection visible and identifies the unconfirmed option. Retry it, choose again, or reload the server's saved answers before navigating or submitting.
+- The server enforces the deadline. At zero, use **Submit saved answers**. Reconnecting after expiry cannot extend the attempt. There is no automatic submission at zero.
+- If a submission response is lost, the page reads the attempt status. A submitted attempt opens results. If the status is also unavailable, reconnect and choose **Check submission status**. This reloads the attempt without posting another submission.
+- A written response awaiting marking keeps the final percentage, answer keys, explanations and public reviewer comments hidden. Once every written answer is marked, the student sees the final percentage and public feedback. Answer keys and explanations follow the exam's release setting. The private rationale and rubric stay private.
+
+### Regression checks
+
+Run `pytest -q backend/tests/test_exam_builder.py backend/tests/test_concurrency_postgres.py` against a disposable PostgreSQL instance. The mixed exam awards one objective mark and three of four written marks. It must finish at 80% under either release setting. Verify that late writes and duplicate reviews are rejected, repeated submission preserves a single grade, and practice cannot check or retry timed items. The catalogue must also exclude copies of reserved prompts.
+
+From `frontend`, run `npm run test:e2e -- timed-recovery.spec.ts` with Chromium. These tests simulate network failures and advance the browser clock. The separate `exam-flow` and `written-review` tests require an isolated backend with a test exam and a separate marker. Use the disposable E2E configuration described above. Never run write tests on student data.
