@@ -1,30 +1,36 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useRef, useState, type FormEvent } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, BookOpen, History, Infinity as Untimed, ListChecks, Minus, Plus, Target } from 'lucide-react';
 import { Heading, Shell } from '@/components/Shell';
 import { RequestError, useRequest } from '@/components/RequestState';
 import { ClientError, clientRequest, route } from '@/lib/client';
 import { isDemo } from '@/lib/preview';
-import type { AttemptHistory } from '@/lib/types';
+import type { AttemptHistory, PracticeCatalogue } from '@/lib/types';
 import styles from './practice.module.css';
-
-type Choice = { id: string; title: string; count: number };
-type Catalogue = { max_count: number; units: (Choice & { topics: Choice[] })[] };
 
 function questions(n: number) {
   return n === 1 ? '1 question' : `${n} questions`;
 }
 
 export default function PracticePage() {
+  return <Suspense fallback={<p role="status">Loading practice…</p>}><PracticeSelection /></Suspense>;
+}
+
+function PracticeSelection() {
+  const params = useSearchParams();
+  return <Launcher key={params.toString()} initialUnit={params.get('unit') ?? ''} initialTopic={params.get('topic') ?? ''} />;
+}
+
+function Launcher({ initialUnit, initialTopic }: { initialUnit: string; initialTopic: string }) {
   const router = useRouter();
-  const catalogue = useRequest<Catalogue>(isDemo ? null : route.practiceCatalogue);
+  const catalogue = useRequest<PracticeCatalogue>(isDemo ? null : route.practiceCatalogue);
   const history = useRequest<AttemptHistory[]>(isDemo ? null : route.history);
   const sessions = history.data?.filter((item) => item.mode === 'practice' && item.status === 'in_progress') ?? [];
-  const [unitId, setUnitId] = useState('');
-  const [topicId, setTopicId] = useState('');
+  const [unitId, setUnitId] = useState(initialUnit);
+  const [topicId, setTopicId] = useState(initialTopic);
   const [size, setSize] = useState('10');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,10 +38,11 @@ export default function PracticePage() {
   const units = catalogue.data?.units ?? [];
   const unit = units.find((item) => item.id === unitId) ?? units[0];
   const topic = unit?.topics.find((item) => item.id === topicId);
+  const stale = !!catalogue.data && ((!!unitId && unit?.id !== unitId) || (!!topicId && !topic?.count));
   const available = topic?.count ?? unit?.count ?? 0;
   const limit = Math.min(available, catalogue.data?.max_count ?? 0);
   const count = size === '' ? 0 : Math.min(Number(size), limit);
-  const valid = Number.isInteger(count) && count > 0;
+  const valid = !stale && Number.isInteger(count) && count > 0;
 
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -92,6 +99,14 @@ export default function PracticePage() {
             <Link className="button secondary" href="/exams">Browse exams</Link>
             {!isDemo && <button className="button ghost" onClick={catalogue.retry}>Refresh</button>}
           </section>
+        )}
+        {stale && unit && (
+          <div className="error" role="alert">
+            This selection is no longer available. Choose another topic or{' '}
+            <button type="button" className="button ghost" onClick={() => {
+              setUnitId(''); setTopicId(''); setError('');
+            }}>Reset selection</button>
+          </div>
         )}
         {unit && (
           <form className={styles.grid} onSubmit={start}>

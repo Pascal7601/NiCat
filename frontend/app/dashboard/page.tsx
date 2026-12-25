@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Performance from "./Performance";
 import {
     ArrowRight,
     BookOpen,
@@ -52,37 +53,6 @@ export default function Dashboard() {
         (item) => item.status === "grading_pending",
     ).length;
 
-    const finalizedCount = attempts.filter(
-        (item) => item.status === "graded_final",
-    ).length;
-
-    const stats = [
-        {
-            label: "Published exams",
-            value:
-                exams.loading || exams.error
-                    ? "—"
-                    : String(exams.data?.count ?? 0),
-        },
-        {
-            label: "Recent attempts",
-            value:
-                history.loading || history.error
-                    ? "—"
-                    : String(attempts.length),
-        },
-        {
-            label: "Final results",
-            value:
-                history.loading || history.error ? "—" : String(finalizedCount),
-        },
-        {
-            label: "Awaiting marking",
-            value:
-                history.loading || history.error ? "—" : String(pendingCount),
-        },
-    ];
-
     return (
         <Shell section="dashboard">
             <Heading
@@ -114,29 +84,102 @@ export default function Dashboard() {
                             : "Practice at your own pace with feedback, or take a timed exam and review your results in Performance."}
                     </p>
 
-                    <Link
-                        className="button white"
-                        href={
-                            currentAttempt
-                                ? `/attempts/${currentAttempt.id}`
-                                : isDemo ? "/exams" : "/practice"
-                        }
-                    >
-                        {currentAttempt
-                            ? resumingPractice ? "Resume practice" : "Resume examination"
-                            : isDemo ? "Browse exams" : "Start practice"}
+                    <div className="row wrap">
+                        <Link
+                            className="button white"
+                            href={
+                                currentAttempt
+                                    ? `/attempts/${currentAttempt.id}`
+                                    : isDemo ? "/exams" : "/practice"
+                            }
+                        >
+                            {currentAttempt
+                                ? resumingPractice ? "Resume practice" : "Resume examination"
+                                : isDemo ? "Browse exams" : "Start practice"}
 
-                        <ArrowRight size={17} aria-hidden="true" />
-                    </Link>
-                    {!isDemo && !currentAttempt && (
-                        <Link className="button white" style={{ margin: "8px 0 0 8px" }} href="/exams">
-                            Browse timed exams
+                            <ArrowRight size={17} aria-hidden="true" />
                         </Link>
-                    )}
+                        {!isDemo && !currentAttempt && (
+                            <Link className="button white" href="/exams">
+                                Browse timed exams
+                            </Link>
+                        )}
+                    </div>
                 </div>
 
                 <BookOpen size={76} strokeWidth={1.2} aria-hidden="true" />
             </section>
+
+            {!isDemo && <Performance />}
+
+            <div className="section-heading">
+                <h2>Recent activity</h2>
+
+                <Link href="/results" className="text-link">
+                    History →
+                </Link>
+            </div>
+
+            {pendingCount > 0 && <p className="muted tiny">Awaiting marking · {pendingCount} of your latest {attempts.length} sessions</p>}
+            {history.error ? null : history.loading ? (
+                <div
+                    className="skeleton"
+                    aria-label="Loading recent attempts"
+                />
+            ) : attempts.length === 0 ? (
+                <div className="empty">
+                    Your history will appear here after you start practice or a timed exam.
+                </div>
+            ) : (
+                <div className="card">
+                    {attempts.slice(0, 3).map((attempt) => (
+                        <div className="topic-row" key={attempt.id}>
+                            <div>
+                                <strong>
+                                    {attempt.exam_title ??
+                                        "Practice examination"}
+                                </strong>
+
+                                <p className="muted tiny">
+                                    {attempt.mode === "practice" ? "Practice" : "Timed exam"} · {attempt.status === "graded_final" && attempt.final_percentage != null && (
+                                        <strong>{Number(attempt.final_percentage)}% · </strong>
+                                    )}
+                                    {new Date(
+                                        attempt.started_at,
+                                    ).toLocaleString("en-KE", {
+                                        timeZone: "Africa/Nairobi",
+                                    })}
+                                </p>
+                            </div>
+
+                            <Link
+                                className="text-link"
+                                href={
+                                    attempt.status === "in_progress" ||
+                                    attempt.status === "expired"
+                                        ? `/attempts/${attempt.id}`
+                                        : `/results/${attempt.id}`
+                                }
+                            >
+                                {attempt.status === "in_progress"
+                                    ? "Resume"
+                                    : attempt.status === "expired"
+                                      ? "View status"
+                                      : attempt.status === "grading_pending"
+                                        ? "Awaiting marking"
+                                        : "View result"}
+
+                                {attempt.status === "graded_final" && (
+                                    <CheckCircle2
+                                        size={16}
+                                        aria-hidden="true"
+                                    />
+                                )}
+                            </Link>
+                        </div>
+                    ))}
+                </div>
+            )}
 
             {features?.uploads && <section className="card dashboard-uploads">
                 <div className="row between wrap">
@@ -158,32 +201,11 @@ export default function Dashboard() {
                 </Link>}
             </section>}
 
-            <section className="stat-grid" aria-label="Study summary">
-                {stats.map((item) => (
-                    <article className="card stat" key={item.label}>
-                        <div className="label">{item.label}</div>
-
-                        <div
-                            className="value"
-                            aria-label={`${item.label}: ${item.value}`}
-                        >
-                            {item.value}
-                        </div>
-
-                        <div className="stat-accent" />
-                    </article>
-                ))}
-            </section>
-
-            <p className="muted tiny">
-                Attempt totals cover your latest 50 sessions.
-            </p>
-
             <div className="section-heading">
-                <h2>Available examinations</h2>
+                <h2>Timed exams</h2>
 
                 <Link href="/exams" className="text-link">
-                    Browse all exams →
+                    All exams →
                 </Link>
             </div>
 
@@ -225,71 +247,6 @@ export default function Dashboard() {
                                 </Link>
                             </footer>
                         </article>
-                    ))}
-                </div>
-            )}
-
-            <div className="section-heading">
-                <h2>Your recent activity</h2>
-
-                <Link href="/results" className="text-link">
-                    Attempt history →
-                </Link>
-            </div>
-
-            {history.error ? null : history.loading ? (
-                <div
-                    className="skeleton"
-                    aria-label="Loading recent attempts"
-                />
-            ) : attempts.length === 0 ? (
-                <div className="empty">
-                    Your history will appear here after you start practice or a timed exam.
-                </div>
-            ) : (
-                <div className="card">
-                    {attempts.slice(0, 3).map((attempt) => (
-                        <div className="topic-row" key={attempt.id}>
-                            <div>
-                                <strong>
-                                    {attempt.exam_title ??
-                                        "Practice examination"}
-                                </strong>
-
-                                <p className="muted tiny">
-                                    {new Date(
-                                        attempt.started_at,
-                                    ).toLocaleString("en-KE", {
-                                        timeZone: "Africa/Nairobi",
-                                    })}
-                                </p>
-                            </div>
-
-                            <Link
-                                className="text-link"
-                                href={
-                                    attempt.status === "in_progress" ||
-                                    attempt.status === "expired"
-                                        ? `/attempts/${attempt.id}`
-                                        : `/results/${attempt.id}`
-                                }
-                            >
-                                {attempt.status === "in_progress"
-                                    ? "Resume"
-                                    : attempt.status === "expired"
-                                      ? "View status"
-                                      : attempt.status === "grading_pending"
-                                        ? "Awaiting marking"
-                                        : "View result"}
-
-                                {attempt.status === "graded_final" && (
-                                    <CheckCircle2
-                                        size={16}
-                                        aria-hidden="true"
-                                    />
-                                )}
-                            </Link>
-                        </div>
                     ))}
                 </div>
             )}
