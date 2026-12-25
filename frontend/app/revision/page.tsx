@@ -11,6 +11,7 @@ import { route } from '@/lib/client';
 import type { AttemptHistory } from '@/lib/types';
 
 type Recommendation = {
+  mode: 'exam' | 'practice';
   topic_id: string;
   topic: string;
   percentage: number;
@@ -61,15 +62,15 @@ export default function RevisionPage() {
         title="Your revision priorities"
         subtitle={
           enabled
-            ? 'Topics ranked using your finalized practice marks.'
-            : 'Revisit feedback from completed practice exams.'
+            ? 'Practice and timed exam scores are ranked separately by topic.'
+            : 'Revisit feedback from completed practice sessions and timed exams.'
         }
       />
       <Link href="/results" className="muted tiny">
-        ← Back to examination results
+        ← Back to Performance
       </Link>
       {isDemo && (
-        <Notice>Revision recommendations require your real finalized practice results.</Notice>
+        <Notice>Revision recommendations require your final results.</Notice>
       )}
       {history.error && (
         <p role="alert" className="error">
@@ -92,7 +93,7 @@ export default function RevisionPage() {
       {((history.data && !finalized.length) || data?.recommendations.length === 0) && (
         <section className="empty">
           <h2>Your revision list starts with a final result</h2>
-          <p>Complete an exam or wait for any written answers to be marked.</p>
+          <p>Finish a practice session or exam, or wait for any written answers to be marked.</p>
           <Link className="button" href="/exams">
             Browse exams
           </Link>
@@ -112,7 +113,7 @@ export default function RevisionPage() {
             Based on up to {data.attempts_considered} of your most recent finalized attempts.
           </p>
           {data.recommendations.map((rec) => (
-            <section key={rec.topic_id} className="card" style={{ marginTop: 16 }}>
+            <section key={rec.mode + rec.topic_id} className="card" style={{ marginTop: 16 }}>
               <div className="row between wrap">
                 <h2>{rec.topic}</h2>
                 <span className="badge">
@@ -122,7 +123,7 @@ export default function RevisionPage() {
               <p>
                 <strong>{rec.percentage}%</strong> ({rec.awarded_marks} / {rec.possible_marks} marks)
               </p>
-              <p className="muted tiny">Based on {rec.questions} scored questions in finalized CATs</p>
+              <p className="muted tiny">{rec.mode === 'practice' ? 'Untimed practice' : 'Timed exams'} · {rec.questions} scored {rec.questions === 1 ? 'question' : 'questions'}</p>
               <p>{rec.guidance}</p>
               {features?.tutor && (
                 <p className="muted tiny">

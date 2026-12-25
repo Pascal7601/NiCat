@@ -54,7 +54,18 @@ The student proxy accepts either a positive `page` number or a `unit_id` UUID on
 | POST | `/attempts/{attempt_id}/submit/` | Bearer, owner | Idempotent finalization; returns `{id,status,result_url}` |
 | POST | `/attempts/{attempt_id}/retry/` | Bearer, owner | Empty body. Create a new untimed practice session for eligible misses (201). |
 | GET | `/attempts/{attempt_id}/result/` | Bearer, owner | Grade summary, item results, explanations if final and enabled |
-| GET | `/me/attempts/` | Bearer | Array of up to 50 recent attempts |
+| GET | `/me/attempts/` | Bearer | Up to 50 recent attempts with mode and nullable final_percentage |
+| GET | `/me/performance/` | Bearer | All-time practice and timed exam scores with topic samples |
+
+### Student performance
+
+Both endpoints use the authenticated student. History includes unfinished and pending attempts with a null score. Performance returns separate `practice` and `exam` objects. Each has `attempts`, `awarded_marks`, `possible_marks`, `percentage` and `topics`. Only final attempts with a finalized grade, a percentage, valid marks and no outstanding marks count. A retry counts as another attempt.
+
+Percentages use the sum of earned marks divided by the sum of possible marks, rounded half up to two places. Marks and percentages are decimal strings. For example, 2/2 and 0/1 yield `"66.67"`. With no eligible grades, the count and marks are zero, the percentage is null and topics are empty.
+
+Topics include `topic_id`, `unit_id`, `topic`, `questions` and the same marks and percentage fields. They use the linked question's topic and valid final grade items. Missing or invalid items contribute neither marks nor questions. Official grade totals remain authoritative even when item details are incomplete.
+
+The optional study coach ranks up to five mode/topic pairs from the last 20 eligible attempts across both modes. Its numeric percentage and mode identify each recommendation. All questions in those attempts are considered.
 
 **Attempt states:** `in_progress -> grading_pending -> graded_final`, or `in_progress -> graded_final` if no pending written answers. `expired` reserved; current implementation rejects late writes but permits submission of autosaved answers after the deadline. **Auto-submit at deadline is not yet implemented.** Repeated submission returns the same finalized attempt without a second grade row. Cross-user attempt IDs yield 404.
 

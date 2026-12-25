@@ -124,6 +124,7 @@ export interface GradeResult {
 }
 
 export interface AttemptHistory {
+    final_percentage?: string | null;
     mode: "exam" | "practice";
     id: UUID;
     exam_title?: string;

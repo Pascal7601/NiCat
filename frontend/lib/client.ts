@@ -56,6 +56,7 @@ export const route = {
     practiceStart: "/api/nicat/practice/sessions/",
     exams: "/api/nicat/exams/",
     history: "/api/nicat/me/attempts/",
+    performance: "/api/nicat/me/performance/",
     me: "/api/nicat/me/",
     exam: (id: string) => `/api/nicat/exams/${encodeURIComponent(id)}/`,
     begin: (id: string) =>
