@@ -37,3 +37,9 @@ test('staff exam builder exposes only unit reads and the explicit publish action
   assert.equal(permitted('GET', '/staff/exams/units/all/'), false);
   assert.equal(permitted('PUT', `/staff/exams/${id}/`), false);
 });
+
+test('performance is read-only and limited to the current student', () => {
+  assert.equal(permitted('GET', '/me/performance/'), true);
+  assert.equal(permitted('POST', '/me/performance/'), false);
+  assert.equal(permitted('GET', '/me/performance/' + id + '/'), false);
+});

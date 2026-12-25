@@ -139,7 +139,24 @@ export interface GradeResult {
     final_percentage: DecimalString | null;
     items: GradeResultItem[];
 }
+interface Score {
+    awarded_marks: DecimalString;
+    possible_marks: DecimalString;
+    percentage: DecimalString | null;
+}
+export type StudentPerformance = Record<"practice" | "exam", Score & {
+    attempts: number;
+    topics: Array<Score & {
+        unit_id: UUID;
+        topic_id: UUID;
+        topic: string;
+        questions: number;
+        percentage: DecimalString;
+    }>;
+}>;
+
 export interface AttemptHistory {
+    final_percentage?: string | null;
     mode: "exam" | "practice";
     id: UUID;
     status: AttemptStatus;
@@ -292,6 +309,9 @@ export class NiCatApi {
     }
     result(attemptID: UUID) {
         return this.request<GradeResult>(`/attempts/${attemptID}/result/`);
+    }
+    performance() {
+        return this.request<StudentPerformance>("/me/performance/");
     }
     history() {
         return this.request<AttemptHistory[]>("/me/attempts/");

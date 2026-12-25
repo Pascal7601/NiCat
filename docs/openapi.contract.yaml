@@ -240,9 +240,32 @@ components:
               correct_answer:
                 type: string
                 nullable: true
+    ModePerformance:
+      type: object
+      required: [attempts, awarded_marks, possible_marks, percentage, topics]
+      properties:
+        attempts: {type: integer}
+        awarded_marks: {type: string}
+        possible_marks: {type: string}
+        percentage: {type: string, nullable: true}
+        topics:
+          type: array
+          items:
+            type: object
+            required: [unit_id, topic_id, topic, questions, awarded_marks, possible_marks, percentage]
+            properties:
+              unit_id: {type: string, format: uuid}
+              topic_id: {type: string, format: uuid}
+              topic: {type: string}
+              questions: {type: integer}
+              awarded_marks: {type: string}
+              possible_marks: {type: string}
+              percentage: {type: string}
     HistoryItem:
       type: object
       properties:
+        mode: {type: string, enum: [practice, exam]}
+        final_percentage: {type: string, nullable: true}
         id:
           type: string
           format: uuid
@@ -685,6 +708,22 @@ paths:
         schema:
           type: string
           format: uuid
+  /me/performance/:
+    get:
+      tags: [Attempts]
+      summary: All-time scores for the authenticated student
+      operationId: own_performance
+      responses:
+        '200':
+          description: Final grades grouped by mode
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [practice, exam]
+                properties:
+                  practice: {$ref: '#/components/schemas/ModePerformance'}
+                  exam: {$ref: '#/components/schemas/ModePerformance'}
   /me/attempts/:
     get:
       tags:

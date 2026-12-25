@@ -3,7 +3,6 @@
 No external model is called by this module. In mock mode, student submissions
 create clearly labelled drafts which a human must replace and approve.
 """
-from collections import defaultdict
 from decimal import Decimal
 
 from django.conf import settings
@@ -12,6 +11,7 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
+from apps.analytics.services import scored_attempts, topic_scores
 from apps.attempts.models import Attempt, AttemptQuestion, GradeItem
 from apps.study_tutor.models import SourceExcerpt, TutorExplanation
 from apps.study_tutor.services import (
@@ -215,43 +215,22 @@ def student_followup_payload(item):
 
 def revision_recommendations(*, student, max_attempts=20, limit=5):
     """Compute weak-topic scores only from this student's FINAL GradeItem records."""
-    attempts = list(Attempt.objects.filter(
-        student=student, state=Attempt.State.GRADED_FINAL,
-        grade__finalized_at__isnull=False,
-    ).order_by("-submitted_at")[:max_attempts])
-    ids = [a.pk for a in attempts]
-    totals = defaultdict(lambda: {"awarded": Decimal("0"), "possible": Decimal("0"), "questions": 0, "title": ""})
-    if ids:
-        graded = GradeItem.objects.filter(
-            grade__attempt_id__in=ids, status=GradeItem.Status.FINAL,
-        ).select_related("attempt_question__revision__question__topic")[:500]
-        for item in graded:
-            aq = item.attempt_question
-            topic = aq.revision.question.topic
-            possible = item.possible_marks
-            if possible is None or possible <= 0 or item.marks_awarded is None:
-                continue
-            bucket = totals[str(topic.pk)]
-            bucket["title"] = topic.title
-            bucket["awarded"] += item.marks_awarded
-            bucket["possible"] += possible
-            bucket["questions"] += 1
-    ranked = sorted(totals.items(), key=lambda pair: (
-        pair[1]["awarded"] / pair[1]["possible"], pair[1]["title"]
+    attempts = list(scored_attempts(student).order_by("-submitted_at", "-pk")
+                    .values_list("pk", flat=True)[:max_attempts])
+    rows = topic_scores(scored_attempts(student).filter(pk__in=attempts))
+    ranked = sorted(rows, key=lambda row: (
+        Decimal(row["percentage"]), row["topic"], row["mode"], row["topic_id"]
     ))[:limit]
     output = []
-    for topic_id, values in ranked:
-        percentage = round(100 * values["awarded"] / values["possible"], 1)
+    for row in ranked:
+        topic_id = row["topic_id"]
+        percentage = Decimal(row["percentage"])
         sources_available = SourceExcerpt.objects.filter(
             topic_id=topic_id, state=SourceExcerpt.State.APPROVED,
             reference__document__rights_status="allowed",
         ).exists()
         output.append({
-            "topic_id": topic_id, "topic": values["title"],
-            "percentage": float(percentage),
-            "questions": values["questions"],
-            "awarded_marks": str(values["awarded"]),
-            "possible_marks": str(values["possible"]),
+            **row, "percentage": float(percentage),
             "priority": "revise" if percentage < 75 else "maintain",
             "approved_sources_available": sources_available,
             "guidance": (

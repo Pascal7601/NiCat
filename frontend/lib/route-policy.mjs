@@ -9,6 +9,7 @@ export const ALLOWED = {
         /^\/practice\/catalogue\/$/,
         /^\/me\/$/,
         /^\/me\/attempts\/$/,
+        /^\/me\/performance\/$/,
         /^\/programmes\/$/,
         new RegExp(`^/programmes/${U}/curricula/$`),
         new RegExp(`^/curricula/${U}/units/$`),

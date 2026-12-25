@@ -1,11 +1,13 @@
 """Student-only REST API: no private snapshots in payloads."""
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Case, When
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.analytics.services import FINAL_SCORE, performance
 from apps.exams.models import ExamVersion
 
 from .models import Attempt, AttemptQuestion, Grade, StudentResponse
@@ -171,12 +173,19 @@ def practice_retry(request, attempt_id):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+def student_performance(request):
+    return Response(performance(request.user))
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
 def history(request):
     attempts = (
         Attempt.objects
         .filter(student=request.user)
         .select_related("exam_version__template", "practice_unit")
-        .order_by("-started_at")[:50]
+        .annotate(score=Case(When(FINAL_SCORE, then="grade__final_percentage")))
+        .order_by("-started_at", "-pk")[:50]
     )
 
     return Response([
@@ -184,6 +193,7 @@ def history(request):
             "id": str(a.id),
             "mode": a.mode, "exam_title": a.title,
             "status": a.state,
+            "final_percentage": str(a.score) if a.score is not None else None,
             "started_at": a.started_at.isoformat(),
             "deadline_at": a.deadline_at.isoformat() if a.deadline_at else None,
             "submitted_at": (
