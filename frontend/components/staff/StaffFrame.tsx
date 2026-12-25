@@ -33,16 +33,16 @@ const staffLinks = [
         permission: "review_questions",
     },
     {
-        href: "/staff/sources",
-        label: "Source library",
-        icon: LibraryBig,
-        permission: "sources",
-    },
-    {
         href: "/staff/questions",
         label: "Question bank",
         icon: ListChecks,
         permission: "questions",
+    },
+    {
+        href: "/staff/sources",
+        label: "Source library",
+        icon: LibraryBig,
+        permission: "sources",
     },
     {
         href: "/staff/exams",

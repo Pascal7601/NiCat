@@ -31,18 +31,18 @@ export function Shell({
             icon: LayoutDashboard,
         },
         { id: "practice", href: "/practice", label: "Practice", icon: Target },
-        { id: "exams", href: "/exams", label: "Browse exams", icon: BookOpen },
+        { id: "exams", href: "/exams", label: "Exams", icon: BookOpen },
         {
             id: "results",
             href: "/results",
-            label: "My results",
+            label: "Performance",
             icon: ChartNoAxesColumnIncreasing,
         },
         { id: "revision", href: "/revision", label: "Revision", icon: NotebookPen },
         {
             id: "documents",
             href: "/contribute/documents",
-            label: "Share study material",
+            label: "Contribute",
             icon: FileUp,
         },
     ] as const;

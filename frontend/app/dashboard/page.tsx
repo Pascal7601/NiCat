@@ -105,13 +105,13 @@ export default function Dashboard() {
                     <h2>
                         {currentAttempt
                             ? resumingPractice ? "Continue your practice session." : "You have an unfinished examination."
-                            : "Make the next CAT your best one."}
+                            : "Choose how to study"}
                     </h2>
 
                     <p>
                         {currentAttempt
                             ? "Return to your saved attempt before starting another session."
-                            : "Build confidence with focused practice and reviewer feedback."}
+                            : "Practice at your own pace with feedback, or take a timed exam and review your results in Performance."}
                     </p>
 
                     <Link
@@ -119,18 +119,18 @@ export default function Dashboard() {
                         href={
                             currentAttempt
                                 ? `/attempts/${currentAttempt.id}`
-                                : "/exams"
+                                : isDemo ? "/exams" : "/practice"
                         }
                     >
                         {currentAttempt
                             ? resumingPractice ? "Resume practice" : "Resume examination"
-                            : "Browse practice exams"}
+                            : isDemo ? "Browse exams" : "Start practice"}
 
                         <ArrowRight size={17} aria-hidden="true" />
                     </Link>
-                    {!isDemo && !resumingPractice && (
-                        <Link className="button white" style={{ margin: "8px 0 0 8px" }} href="/practice">
-                            Untimed practice
+                    {!isDemo && !currentAttempt && (
+                        <Link className="button white" style={{ margin: "8px 0 0 8px" }} href="/exams">
+                            Browse timed exams
                         </Link>
                     )}
                 </div>
@@ -140,13 +140,13 @@ export default function Dashboard() {
 
             {features?.uploads && <section className="card dashboard-uploads">
                 <div className="row between wrap">
-                    <h2>Study material</h2>
+                    <h2>Contribute study material</h2>
                     <Link className="button" href="/contribute/documents">Upload or paste text <ArrowRight size={16}/></Link>
                 </div>
                 <RequestError message={uploads.error} retry={uploads.retry}/>
                 {uploads.loading && <p role="status">Loading submissions…</p>}
                 {uploads.data && !uploads.data.items.length && <p className="muted">
-                    Share your notes or a past paper with permission. AI prepares the questions and one reviewer checks them.
+                    Choose your programme and unit, then share notes or a past paper with permission. AI prepares the questions and one reviewer checks them.
                 </p>}
                 {uploads.data?.items.slice(0,3).map(item =>
                     <div key={item.id} className="topic-row">

@@ -11,3 +11,10 @@ export function staffReturnPath(search, fallback = '/dashboard') {
   if (!next) return fallback === '/staff' || fallback === '/review' ? fallback : '/dashboard';
   return destinations.has(next) || detail.test(next) ? next : '/dashboard';
 }
+
+// Public registration creates students. Carry only an approved student destination.
+export function studentReturnQuery(search) {
+  const path = staffReturnPath(search);
+  if (path === '/dashboard' || path.startsWith('/staff') || path === '/review') return '';
+  return '?next=' + encodeURIComponent(path);
+}

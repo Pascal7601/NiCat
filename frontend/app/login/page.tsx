@@ -1,13 +1,19 @@
 'use client';
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Notice } from '@/components/Shell';
 import { isDemo } from '@/lib/preview';
-import { staffReturnPath } from '@/lib/staff-login-next.mjs';
+import { staffReturnPath, studentReturnQuery } from '@/lib/staff-login-next.mjs';
 import { clientRequest, route } from '@/lib/client';
 import { homeFor, type User } from '@/lib/types';
 export default function Login() {
+  return <Suspense fallback={<p role="status">Loading…</p>}><AuthForm /></Suspense>;
+}
+
+function AuthForm() {
+  const params = useSearchParams();
+  const destination = studentReturnQuery(params.toString());
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -54,6 +60,7 @@ export default function Login() {
             Preview mode — use any credentials to explore local UI. No Django account is created.
           </Notice>
         )}
+        {params.get('created') === '1' && <p role="status">Account created. Sign in to continue.</p>}
         <div className="card">
           <form onSubmit={submit}>
             <label>
@@ -89,7 +96,7 @@ export default function Login() {
           </form>
         </div>
         <div className="footer-note">
-          New to NiCat? <Link href="/register">Create an account</Link>
+          New to NiCat? <Link href={'/register' + destination}>Create an account</Link>
         </div>
       </div>
     </main>
