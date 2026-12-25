@@ -131,3 +131,17 @@ After submitting practice, open the result from **My results**. The percentage u
 **Retry missed questions** starts a separate untimed session containing eligible wrong and unanswered questions in their original order. Each starts blank and unlocked. The original grade remains in history. A withdrawn, superseded or exam-reserved question can still be reviewed in the original result but cannot enter the retry. A perfect score or empty eligible set has no retry button. If the request is interrupted, check history before launching another session.
 
 For a local check, submit two seeded questions with one wrong answer and one right answer. Retry the single missed question, answer it correctly and verify that the new score is 100% while the first result remains 50%. Run `pytest -q backend/tests/test_practice_bank.py` against disposable PostgreSQL and `npm run test:e2e -- practice-result.spec.ts` from `frontend` for withdrawal, skip, ownership, stale availability and perfect-score coverage.
+
+## Staff exam builder (#18)
+
+Enable the staff workspace and give an active staff member the five Django permissions listed in [the API contract](API_CONTRACT_V1.md#staff-exam-publication). A question reviewer or marker does not automatically receive publishing access.
+
+1. Open **Staff workspace → Create exam**. Enter a title and duration, select the unit, and add any instructions. Explanations and correct answers stay hidden by default. Enabling release makes them available after final grading.
+2. Search by topic or prompt. Add reviewed questions, check the running marks and use the arrow buttons to order the exam. Changing units clears the selection after confirmation.
+3. Choose **Review exam**. Check the settings, order, prompts and choices. **Edit draft** returns to the form. The draft exists only in this browser page. Reloading or leaving before publication discards it.
+4. Choose **Publish exam** once. Publication is immediate. If the confirmation is interrupted, check the catalogue before trying again. Each publication creates a separate exam. Published versions cannot be edited.
+5. Sign in as a student. Open **Browse exams**, using the page controls if necessary. Check the instructions and duration, start the exam and verify the order and timer. Practice checking is unavailable during exams.
+
+Publishing reserves these questions for exams and excludes matching prompts from new practice sessions. Previously started sessions retain their snapshots. Students may have seen questions in practice before publication. Use fresh material for assessments that require unseen questions.
+
+For verification, run `pytest -q backend/tests/test_exam_builder.py` against disposable PostgreSQL. From `frontend`, run `npm run test:e2e -- exam-builder.spec.ts` with Playwright Chromium. The browser tests use simulated responses. For a live rehearsal use the two local sample questions and a disposable database because publishing removes them from new practice sessions.

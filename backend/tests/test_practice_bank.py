@@ -13,8 +13,8 @@ CATALOGUE = "/api/v1/practice/catalogue/"
 START = "/api/v1/practice/sessions/"
 
 
-@pytest.fixture
-def bank(users, sample_exam):
+@pytest.fixture(name="bank")
+def bank_fixture(users, sample_exam):
     exam, correct, *_ = sample_exam
     unit = exam.template.unit
     client = APIClient()

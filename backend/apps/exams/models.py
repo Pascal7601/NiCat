@@ -12,6 +12,17 @@ class ExamTemplate(UUIDModel):
     title = models.CharField(max_length=255)
     is_active = models.BooleanField(default=True)
 
+    def clean(self):
+        if self.pk and type(self).objects.filter(pk=self.pk, versions__is_published=True).exclude(
+            title=self.title, unit_id=self.unit_id
+        ).exists():
+            raise ValidationError("Published exam titles and units are immutable")
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
+
+
 class ExamVersion(UUIDModel):
     template = models.ForeignKey(ExamTemplate, on_delete=models.PROTECT, related_name="versions")
     number = models.PositiveSmallIntegerField()
@@ -74,12 +85,17 @@ class ExamQuestion(UUIDModel):
                 "Question belongs to a different unit"
             )
 
+    def _published(self):
+        # A cached draft relation can be stale or reassigned to a different version.
+        return (ExamVersion.objects.filter(pk=self.version_id, is_published=True).exists()
+                or type(self).objects.filter(pk=self.pk, version__is_published=True).exists())
+
     def save(self,*args,**kwargs):
-        if self.version.is_published:
+        if self._published():
             raise ValidationError("Cannot edit published exam questions")
         self.full_clean()
         super().save(*args,**kwargs)
     def delete(self,*args,**kwargs):
-        if self.version.is_published:
+        if self._published():
             raise ValidationError("Cannot delete published exam questions")
         return super().delete(*args,**kwargs)

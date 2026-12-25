@@ -14,8 +14,9 @@ import type { Exam, Paged } from '@/lib/types';
 export default function Exams() {
   const [search, setSearch] = useState('');
   const user = useStudent();
+  const [page, setPage] = useState(1);
   const { data, error, loading, retry } = useRequest<Paged<Exam>>(
-    route.exams,
+    page === 1 ? route.exams : route.exams + "?page=" + page,
     isDemo ? { count: 1, next: null, previous: null, results: [demoExam] } : undefined,
   );
   const list =
@@ -56,7 +57,7 @@ export default function Exams() {
             className="searchbox"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search exam titles"
+            placeholder={data.next || data.previous ? "Search titles on this page" : "Search exam titles"}
             aria-label="Search exams"
           />
           <div className="section-heading">
@@ -72,6 +73,15 @@ export default function Exams() {
                 Clear search
               </button>
             </div>
+          )}
+          {(data.previous || data.next) && (
+            <nav className="row wrap" aria-label="Exam pages">
+              <button className="button secondary" disabled={!data.previous}
+                onClick={() => { setSearch(''); setPage(page - 1); }}>Previous page</button>
+              <span>Page {page}</span>
+              <button className="button secondary" disabled={!data.next}
+                onClick={() => { setSearch(''); setPage(page + 1); }}>Next page</button>
+            </nav>
           )}
           {list.map((exam) => (
             <article className="card exam-card" key={exam.id}>
