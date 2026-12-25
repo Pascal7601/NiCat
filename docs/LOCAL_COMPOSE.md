@@ -50,3 +50,7 @@ The [Compose integration check](../.github/workflows/compose-ci.yml) uses a disp
 ## Production follow-up
 
 Track production worker deployment, scanner signatures, storage backups and restore verification under #26. This development stack does not change `compose.prod.yaml`, configure public TLS or provide production secrets.
+
+## BBIT mock exams and coverage
+
+See [Pilot coverage](PILOT_COVERAGE.md) for the read-only audit, optional draft preparation and staff review steps. Normal startup does not publish mocks.

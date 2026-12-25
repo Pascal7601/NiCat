@@ -7,11 +7,14 @@ from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from apps.academics.models import CurriculumUnit, CurriculumVersion, Programme, Topic, Unit, University
+from apps.academics.models import CurriculumUnit, CurriculumVersion, Programme, Topic, University
+from apps.academics.pilot import pilot_unit
 from apps.accounts.models import User
 from apps.exams.models import ExamQuestion, ExamTemplate, ExamVersion
 from apps.questions.models import ChoiceOption, Question, QuestionRevision, RubricCriterion
 from apps.resources.models import SourceDocument, SourceReference
+
+from .seed_subject_pilots import draft_matches
 
 
 class Command(BaseCommand):
@@ -42,7 +45,7 @@ class Command(BaseCommand):
             name="Bachelor of Business Information Technology", defaults={"code": "BBIT"})
         curriculum, _ = CurriculumVersion.objects.get_or_create(programme=programme,
             label="Archived study collection 2020–2023 (not official curriculum)")
-        unit, _ = Unit.objects.get_or_create(slug=data["unit"]["slug"], defaults={"title": data["unit"]["title"]})
+        unit = pilot_unit(data["unit"]["title"], data["unit"]["slug"])
         CurriculumUnit.objects.get_or_create(curriculum_version=curriculum, unit=unit,
             defaults={"year_number": 2, "semester_number": 1, "displayed_code": "BIT 216",
                       "code_verification_status": "archival_source"})
@@ -62,15 +65,10 @@ class Command(BaseCommand):
             return
         if existing_version and existing_version.items.exists():
             # Promote a *reviewed* draft, or return without modifying it.
-            existing_items = list(existing_version.items.select_related("revision").order_by("position"))
-            if len(existing_items) != len(data["questions"]):
-                raise CommandError("Draft count differs from the reviewed pilot dataset")
-            for item, record in zip(existing_items, data["questions"]):
-                expected_id = uuid.uuid5(uuid.NAMESPACE_URL, "nicat/dsa-pilot/v1/" + record["key"] + "/revision")
-                if (item.revision_id != expected_id or item.revision.prompt != record["prompt"]
-                        or item.revision.kind != record["kind"] or item.revision.max_marks != Decimal(record["marks"])):
-                    raise CommandError("Existing draft differs from the reviewed pilot content; inspect manually")
+            if not draft_matches(existing_version, {**data, "dataset": "dsa-pilot"}):
+                raise CommandError("Existing draft differs from the reviewed pilot content; inspect manually")
             if options["publish"]:
+                existing_items = existing_version.items.select_related("revision")
                 for item in existing_items:
                     revision = item.revision
                     if revision.status != QuestionRevision.Status.PUBLISHED:

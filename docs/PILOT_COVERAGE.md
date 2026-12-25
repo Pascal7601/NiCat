@@ -1,0 +1,67 @@
+# BBIT pilot coverage · #24
+
+## Repository baseline
+
+These are independent practice materials based on historical topics. They do not establish current MMU curriculum or official examination status. The counts below come from the three bundled datasets in a fresh, migrated PostgreSQL database. Live inventory and academic approval remain unverified.
+
+| Unit | Draft MCQs | Written | Marks | Minutes | Additional practice work |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Data Structures and Algorithms | 10 | 2 | 20 | 30 | [#53](https://github.com/Pascal7601/NiCat/issues/53) |
+| Internet Application Programming | 10 | 2 | 20 | 30 | [#54](https://github.com/Pascal7601/NiCat/issues/54) |
+| E-Commerce | 10 | 2 | 20 | 30 | [#55](https://github.com/Pascal7601/NiCat/issues/55) |
+
+All 30 mock MCQs have explanation text. The practice launcher reserves exam items, including draft items. This leaves **zero** eligible untimed MCQs in the three mock datasets. Explanation usefulness is unmeasured. The separate optional local practice examples are excluded from this baseline.
+
+Drafts count as zero reviewed questions. If staff accept all three mocks, their 36 distinct questions leave 114 of the 150 target outstanding. Plan for 38 more per unit and adjust using the actual inventory.
+
+## Prepare the review
+
+From the project root with Compose running, inspect the current database before changing anything.
+
+```bash
+docker compose exec -T backend python manage.py audit_pilot
+```
+
+To add missing drafts, run the following once. It is safe to repeat. No reviewer identity is needed for draft preparation.
+
+```bash
+docker compose exec -T backend python manage.py audit_pilot --prepare
+```
+
+Preparation imports the historical catalogue and three mock datasets in one transaction. It reuses the existing catalogue slug or legacy mock slug. If both exist for a unit, inspect the placements, topics and attached questions before reconciling them. The audit stops on ambiguity and does not merge records. Normal Compose catalogue startup retains existing placements.
+
+Review the stored drafts against [DSA](../data/dsa_pilot_questions.json), [IAP](../data/iap_pilot_questions.json) and [E-Commerce](../data/ecommerce_pilot_questions.json). Check scope, rights, correct answers, distractors, explanations, written marking criteria and instructions. Keep private review notes outside GitHub. Use a new reviewed version for corrections to published content.
+
+### After academic review only
+
+For each approved mock, run its corresponding command with the actual staff reviewer's email. Each command records that staff member as reviewer. Skip any unit still awaiting approval.
+
+```bash
+docker compose exec -T backend python manage.py seed_dsa_pilot --publish --reviewer-email "${REVIEWER_EMAIL:?Set the reviewer email}"
+docker compose exec -T backend python manage.py seed_subject_pilots --unit iap --publish --reviewer-email "${REVIEWER_EMAIL:?Set the reviewer email}"
+docker compose exec -T backend python manage.py seed_subject_pilots --unit ecommerce --publish --reviewer-email "${REVIEWER_EMAIL:?Set the reviewer email}"
+```
+
+## Verify coverage and useful explanations
+
+```bash
+docker compose exec -T backend python manage.py audit_pilot > pilot-review.local.json
+```
+
+The report counts distinct normalized prompts from the current published bank and active published exams with reviewed, active questions. A prompt repeated across units counts once toward 150. Published mocks count distinct active templates. Untimed counts use the launcher's eligibility and reservation checks. Topic names or unit titles alone cannot qualify an unrelated question.
+
+In the private JSON copy, match each UUID under `practice_reviews` to its published question revision in Django admin. Check whether the explanation justifies the correct choice, teaches the relevant concept and is supported by the source or a worked example. Mark useful explanations `true`, inadequate ones `false` and leave unchecked ones `null`. Review each eligible revision because distinct revisions can share a prompt but differ in explanation quality.
+
+```bash
+docker compose exec -T backend python manage.py audit_pilot --reviews /dev/stdin < pilot-review.local.json
+```
+
+The command rejects changed revision sets. The 95% result stays null for an empty or incomplete review. For a complete review, at least 19 in 20 must be useful. Record only aggregate results on #24. Confirm students can open three distinct published mocks and launch practice in each unit before closing the issue.
+
+## Verification performed
+
+The isolated PostgreSQL tests prepared the three drafts twice, verified 36 questions across three units, simulated publication under a test reviewer and opened all three 12-question mocks as a test student. Tests also cover changed DSA keys, duplicate unit identifiers, exclusion of reserved prompts, stale review sheets and the 95% boundary. No live publication was performed.
+
+```bash
+DJANGO_SETTINGS_MODULE=config.settings.test pytest -q backend/tests/test_pilot_coverage.py backend/tests/test_dsa_pilot.py backend/tests/test_subject_pilots.py
+```

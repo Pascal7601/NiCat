@@ -4,9 +4,9 @@ from pathlib import Path
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
-from django.utils.text import slugify
 
-from apps.academics.models import CurriculumUnit, CurriculumVersion, Programme, Topic, Unit, University
+from apps.academics.models import CurriculumUnit, CurriculumVersion, Programme, Topic, University
+from apps.academics.pilot import pilot_unit
 
 
 class Command(BaseCommand):
@@ -23,8 +23,7 @@ class Command(BaseCommand):
             defaults={"is_officially_verified": False})
         with path.open(encoding="utf-8-sig", newline="") as file:
             for row in csv.DictReader(file):
-                unit, _ = Unit.objects.get_or_create(slug="mmu-bbit-" + slugify(row["unit_name"]),
-                    defaults={"title": row["unit_name"]})
+                unit = pilot_unit(row["unit_name"])
                 year, semester = map(int, row["semester"].split("."))
                 CurriculumUnit.objects.get_or_create(curriculum_version=curriculum, unit=unit,
                     defaults={"year_number": year, "semester_number": semester,

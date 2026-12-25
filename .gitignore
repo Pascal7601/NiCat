@@ -31,3 +31,6 @@ private_document_uploads/
 *.dump
 *.dump.partial
 *.sqlite3-*
+
+# Private staff explanation review sheet
+pilot-review.local.json
