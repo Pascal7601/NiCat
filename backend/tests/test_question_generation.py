@@ -308,6 +308,7 @@ def test_unlisted_upload_progress_review_import_and_student_practice(intake, mon
 
         # A rights reviewer authorizes the configured vendor; the uploader does not.
         grant(rights, "approve_external_question_ai")
+        rights = User.objects.get(pk=rights.pk)
         authorization = client_for(rights).post(
             BASE + "external-authorizations/",
             {
