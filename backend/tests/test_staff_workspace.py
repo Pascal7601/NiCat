@@ -248,7 +248,6 @@ def test_overview_separates_past_paper_availability_from_role_permission(users):
 
 
 @pytest.mark.django_db
-@pytest.mark.django_db
 def test_external_authorization_only_reviewer_has_separate_workspace_access(users):
     _, _, _, rights, *_ = users
     grant(rights, "question_generation", "approve_external_question_ai")
