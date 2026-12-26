@@ -20,4 +20,4 @@ jobs:
       - run: npm run test:contract
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test e2e/unlisted-upload-review.spec.ts
+      - run: npx playwright test e2e/unlisted-upload-review.spec.ts e2e/staff-route-access.spec.ts
