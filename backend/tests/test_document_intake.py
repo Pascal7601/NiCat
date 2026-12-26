@@ -275,3 +275,35 @@ def test_existing_unit_remap_does_not_bypass_rights_hold(intake, monkeypatch):
         doc = DocumentSubmission.objects.get(pk=pk)
         assert doc.state == doc.State.RIGHTS_HOLD
         assert doc.rights_reviewed_by_id is None
+
+@pytest.mark.django_db
+def test_student_sees_rejection_rationale_only_for_own_upload(intake):
+    owner, outsider, rights, academic, programme, unit, data, root = intake
+    with override_settings(NICAT_DOCUMENT_INTAKE_ENABLED=True, NICAT_DOCUMENT_PRIVATE_ROOT=root):
+        upload = SimpleUploadedFile(
+            'graphics.txt',
+            ('Computer Graphics original student notes. ' * 8).encode(),
+            content_type='text/plain',
+        )
+        response = as_user(owner).post(URL, {**data, 'file': upload}, format='multipart')
+        assert response.status_code == 201, response.data
+        document_id = response.data['id']
+        reason = 'Rejected because the submitted material did not include evidence of permission to reuse it.'
+
+        review_document(
+            document_id=document_id,
+            actor=academic,
+            action='reject',
+            rationale=reason,
+        )
+
+        own_history = as_user(owner).get(URL)
+        assert own_history.status_code == 200
+        own_item = next(item for item in own_history.data['items'] if item['id'] == document_id)
+        assert own_item['state'] == DocumentSubmission.State.REJECTED
+        assert own_item['rejection_reason'] == reason
+
+        other_history = as_user(outsider).get(URL)
+        assert other_history.status_code == 200
+        assert other_history.data['items'] == []
+
