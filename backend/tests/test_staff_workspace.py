@@ -217,3 +217,19 @@ def test_overview_action_capabilities_match_fine_grained_staff_permissions(users
         assert editor_tools["contribution_content_review"] is False
         assert editor_tools["past_papers_extract"] is False
         assert editor_tools["question_generation_review"] is False
+
+@pytest.mark.django_db
+def test_external_authorization_only_reviewer_has_separate_workspace_access(users):
+    _, _, _, rights, *_ = users
+    grant(rights, "question_generation", "approve_external_question_ai")
+
+    with override_settings(
+        NICAT_STAFF_WORKSPACE_ENABLED=True,
+        NICAT_QUESTION_GENERATION_ENABLED=True,
+    ):
+        response = as_user(rights).get(f"{BASE}/overview/")
+        assert response.status_code == 200, response.data
+        assert response.data["permissions"]["external_authorization"] is True
+        assert response.data["permissions"]["generate"] is False
+        assert response.data["tools"]["question_generation_external_authorization"] is True
+
