@@ -31,6 +31,7 @@ type Overview = {
 };
 
 const destinations: Record<string, keyof StaffPermissions> = {
+  '/review': 'marking',
   '/staff/sources': 'sources',
   '/staff/exams': 'exams',
   '/staff/questions': 'questions',
