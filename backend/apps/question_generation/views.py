@@ -325,7 +325,7 @@ def external_authorization(request):
                 'title': document.title,
                 'programme': document.programme.name,
                 'unit': document.unit.title if document.unit_id else '',
-                'external_authorized': current_authorization,
+                'external_authorized': is_eligible and current_authorization,
                 'can_authorize': is_eligible and provider == 'openai' and not current_authorization,
                 'can_revoke': can_revoke,
             })
