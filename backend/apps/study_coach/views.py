@@ -27,13 +27,13 @@ class FollowUpThrottle(ScopedRateThrottle):
     scope = "coach_followups"
 
 
-@api_view(["GET", "POST"])
-@permission_classes([IsAuthenticated])
-@throttle_classes([FollowUpThrottle])
 @documented_methods(
     get={"operation_id": "study_coach_followups_list", "description": "List the authenticated student's follow-up history and remaining daily allowance for a released question.", "request": None, "responses": {200: schema_serializer("StudentFollowUpHistory", {"remaining_today": serializers.IntegerField(), "daily_limit": serializers.IntegerField(), "items": serializers.ListField(child=serializers.JSONField())})}},
     post={"operation_id": "study_coach_followup_create", "description": "Submit a follow-up question about a released question for academic review; no answer is published by this request.", "request": schema_serializer("StudentFollowUpCreateRequest", {"question": serializers.CharField(min_length=12, max_length=500)}), "responses": {201: schema_serializer("StudentFollowUpCreated", {"id": serializers.UUIDField(), "status": serializers.CharField(), "review_required": serializers.BooleanField(), "message": serializers.CharField(), "remaining_today": serializers.IntegerField()})}},
 )
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([FollowUpThrottle])
 def followups(request, attempt_id, question_id):
     if not (
         getattr(settings, "NICAT_AI_TUTOR_ENABLED", False)
@@ -80,9 +80,9 @@ def followups(request, attempt_id, question_id):
     })
 
 
+@documented(operation_id="study_coach_recommendations_list", description="Return study recommendations for the authenticated student when the recommendations feature is enabled.", request=None, responses={200: serializers.JSONField()})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
-@documented(operation_id="study_coach_recommendations_list", description="Return study recommendations for the authenticated student when the recommendations feature is enabled.", request=None, responses={200: serializers.JSONField()})
 def recommendations(request):
     if not getattr(settings, "NICAT_AI_RECOMMENDATIONS_ENABLED", False):
         return Response({"code": "disabled"}, status=404)

@@ -47,8 +47,6 @@ def staff_reader(user):
         raise PermissionDenied('Question-generation reviewer permission required')
 
 
-@api_view(["GET"])
-@permission_classes([IsAuthenticated])
 @documented(description="List pending generated-question candidates for the authorized reviewer, with minimal source and review metadata.", request=None, responses={200: schema_serializer("QuestionGenerationInbox", {
     "items": serializers.ListField(child=serializers.JSONField()), "total": serializers.IntegerField(),
     "issues": serializers.ListField(child=serializers.JSONField()), "page": serializers.IntegerField(),
@@ -56,6 +54,8 @@ def staff_reader(user):
     "preparing": serializers.IntegerField(), "recent": serializers.ListField(child=serializers.JSONField()),
     "failed_uploads": serializers.ListField(child=serializers.JSONField()),
 })})
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
 def inbox(request, page=1):
     off = gate()
     if off is not None:
@@ -154,13 +154,13 @@ class RemoteReviewSerializer(serializers.Serializer):
     revoke = serializers.BooleanField(default=False)
 
 
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
 @documented(operation_id="question_generation_sources_list", description="List clean, approved, rights-cleared documents and topics eligible for question generation.", request=None, responses={200: schema_serializer("QuestionGenerationSources", {
     "items": schema_serializer("QuestionGenerationSource", {"id": serializers.UUIDField(), "title": serializers.CharField(), "unit": serializers.CharField(), "unit_id": serializers.UUIDField(), "programme": serializers.CharField(), "external_authorized": serializers.BooleanField()}, many=True),
     "topics": schema_serializer("QuestionGenerationSourceTopic", {"id": serializers.UUIDField(), "unit_id": serializers.UUIDField(), "title": serializers.CharField()}, many=True),
     "provider": serializers.CharField(),
 })})
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def sources(request):
     off = gate()
     if off is not None:
@@ -187,8 +187,6 @@ def sources(request):
                          provider=getattr(settings,'NICAT_QUESTION_AI_PROVIDER','mock')))
 
 
-@api_view(['GET','POST'])
-@permission_classes([IsAuthenticated])
 @documented_methods(
     get={"operation_id": "question_generation_jobs_list", "description": "List generation jobs visible to the authenticated reviewer without exposing candidate content in the collection.", "request": None, "responses": {200: schema_serializer("QuestionGenerationJobList", {"items": schema_serializer("QuestionGenerationJob", {
     "id": serializers.UUIDField(), "document": serializers.UUIDField(),
@@ -207,6 +205,8 @@ def sources(request):
     "failure_code": serializers.CharField(allow_null=True), "created_at": serializers.DateTimeField(),
 })}},
 )
+@api_view(['GET','POST'])
+@permission_classes([IsAuthenticated])
 def jobs(request):
     off = gate()
     if off is not None:
@@ -227,8 +227,6 @@ def jobs(request):
     return Response(serialize_job(job),status=201)
 
 
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
 @documented(operation_id="question_generation_job_detail", description="Retrieve one generation job and its candidates when the reviewer has the required access.", request=None, responses={200: schema_serializer("QuestionGenerationJobDetail", {
     "id": serializers.UUIDField(), "document": serializers.UUIDField(), "document_title": serializers.CharField(),
     "topic": serializers.CharField(), "count": serializers.IntegerField(), "kind": serializers.CharField(),
@@ -244,6 +242,8 @@ def jobs(request):
     "bank_revision_id": serializers.UUIDField(allow_null=True),
 })(many=True),
 })})
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def job_detail(request, job_id):
     off=gate()
     if off is not None:
@@ -257,8 +257,6 @@ def job_detail(request, job_id):
     return Response(serialize_job(job,include_candidates=True))
 
 
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
 @documented(operation_id="question_generation_candidate_edit", description="Edit a generated question candidate with a review note and supporting evidence.", request=EditSerializer, responses={200: schema_serializer("GeneratedQuestionCandidate", {
     "id": serializers.UUIDField(), "position": serializers.IntegerField(),
     "kind": serializers.CharField(), "prompt": serializers.CharField(),
@@ -268,6 +266,8 @@ def job_detail(request, job_id):
     "state": serializers.CharField(), "review_note": serializers.CharField(),
     "bank_revision_id": serializers.UUIDField(allow_null=True),
 })})
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def candidate_edit(request, candidate_id):
     off=gate()
     if off is not None:
@@ -286,8 +286,6 @@ def candidate_edit(request, candidate_id):
     return Response(serialize_candidate(result))
 
 
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
 @documented(operation_id="question_generation_candidate_action", description="Approve, reject, or import a generated question candidate under the reviewer's permissions.", request=ActionSerializer, responses={200: schema_serializer("QuestionGenerationCandidateActionResult", {
     "id": serializers.UUIDField(required=False), "position": serializers.IntegerField(required=False),
     "kind": serializers.CharField(required=False), "prompt": serializers.CharField(required=False),
@@ -297,6 +295,8 @@ def candidate_edit(request, candidate_id):
     "state": serializers.CharField(required=False), "review_note": serializers.CharField(required=False),
     "bank_revision_id": serializers.UUIDField(required=False), "status": serializers.CharField(required=False),
 })})
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def candidate_action(request, candidate_id):
     off=gate()
     if off is not None:
@@ -321,8 +321,6 @@ def candidate_action(request, candidate_id):
     return Response(serialize_candidate(result))
 
 
-@api_view(['GET', 'POST'])
-@permission_classes([IsAuthenticated])
 @documented_methods(
     get={"operation_id": "question_generation_external_authorizations_list", "description": "List eligible source documents and active external-AI authorizations using minimal metadata for rights-only reviewers.", "request": None, "responses": {200: schema_serializer("ExternalQuestionAIAuthList", {
         "provider": serializers.CharField(),
@@ -330,6 +328,8 @@ def candidate_action(request, candidate_id):
     })}},
     post={"operation_id": "question_generation_external_authorization_update", "description": "Authorize or revoke external AI processing for an eligible source document.", "request": RemoteReviewSerializer, "responses": {200: schema_serializer("ExternalQuestionAIAuthResult", {"authorized": serializers.BooleanField()})}},
 )
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
 def external_authorization(request):
     off=gate()
     if off is not None:

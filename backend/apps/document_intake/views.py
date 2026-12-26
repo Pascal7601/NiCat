@@ -52,9 +52,9 @@ def _staff(user):
             ("review_document_rights", "review_document_academic", "map_document_units")))
 
 
+@documented(operation_id="document_intake_programmes_list", description="List programmes available for student document intake and the active upload AI provider.", request=None, responses={200: schema_serializer("DocumentProgrammeList", {"ai_provider": serializers.CharField(), "items": schema_serializer("DocumentProgramme", {"id": serializers.UUIDField(), "name": serializers.CharField(), "university": serializers.CharField()}, many=True)})})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
-@documented(operation_id="document_intake_programmes_list", description="List programmes available for student document intake and the active upload AI provider.", request=None, responses={200: schema_serializer("DocumentProgrammeList", {"ai_provider": serializers.CharField(), "items": schema_serializer("DocumentProgramme", {"id": serializers.UUIDField(), "name": serializers.CharField(), "university": serializers.CharField()}, many=True)})})
 def programmes(request):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
@@ -62,9 +62,9 @@ def programmes(request):
     return Response({"ai_provider": upload_provider(), "items": [{"id": str(p.pk), "name": p.name, "university": p.university.name} for p in values]})
 
 
+@documented(operation_id="document_intake_programme_units_list", description="List catalogue units and curriculum versions for a selected programme.", request=None, responses={200: schema_serializer("DocumentProgrammeUnits", {"items": schema_serializer("DocumentProgrammeUnit", {"id": serializers.UUIDField(), "title": serializers.CharField()}, many=True), "curriculum_versions": schema_serializer("DocumentCurriculumVersion", {"id": serializers.UUIDField(), "label": serializers.CharField()}, many=True)})})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
-@documented(operation_id="document_intake_programme_units_list", description="List catalogue units and curriculum versions for a selected programme.", request=None, responses={200: schema_serializer("DocumentProgrammeUnits", {"items": schema_serializer("DocumentProgrammeUnit", {"id": serializers.UUIDField(), "title": serializers.CharField()}, many=True), "curriculum_versions": schema_serializer("DocumentCurriculumVersion", {"id": serializers.UUIDField(), "label": serializers.CharField()}, many=True)})})
 def programme_units(request, programme_id):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
@@ -78,14 +78,14 @@ def programme_units(request, programme_id):
     })
 
 
-@api_view(["GET", "POST"])
-@permission_classes([IsAuthenticated])
-@parser_classes([MultiPartParser, FormParser])
-@throttle_classes([DocumentThrottle])
 @documented_methods(
     get={"operation_id": "student_documents_list", "description": "List the authenticated student's own uploaded documents and processing status.", "request": None, "responses": {200: schema_serializer("StudentDocumentList", {"items": StudentDocumentSerializer(many=True)})}},
     post={"operation_id": "student_document_upload", "description": "Upload a study document as multipart form data after providing rights and AI-use declarations.", "request": DocumentUploadSchemaSerializer, "responses": {201: StudentDocumentSerializer}},
 )
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+@throttle_classes([DocumentThrottle])
 def student_documents(request):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
@@ -123,9 +123,9 @@ def student_documents(request):
     return Response(StudentDocumentSerializer(entry).data, status=201)
 
 
+@documented(operation_id="student_document_withdraw", description="Withdraw a document owned by the authenticated student.", request=None, responses={200: schema_serializer("StudentDocumentWithdrawn", {"id": serializers.UUIDField(), "state": serializers.CharField()})})
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-@documented(operation_id="student_document_withdraw", description="Withdraw a document owned by the authenticated student.", request=None, responses={200: schema_serializer("StudentDocumentWithdrawn", {"id": serializers.UUIDField(), "state": serializers.CharField()})})
 def student_withdraw(request, document_id):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
@@ -136,9 +136,9 @@ def student_withdraw(request, document_id):
     return Response({"id": str(entry.pk), "state": entry.state})
 
 
+@documented(operation_id="document_intake_staff_list", description="List minimal metadata for documents awaiting staff rights review; extracted source text is not exposed.", request=None, responses={200: schema_serializer("StaffDocumentQueue", {"items": schema_serializer("StaffDocumentQueueItem", {"id": serializers.UUIDField(), "title": serializers.CharField(), "programme": serializers.CharField(), "unit": serializers.CharField(), "state": serializers.CharField(), "scan_state": serializers.CharField(), "possible_duplicate": serializers.BooleanField()}, many=True)})})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
-@documented(operation_id="document_intake_staff_list", description="List minimal metadata for documents awaiting staff rights review; extracted source text is not exposed.", request=None, responses={200: schema_serializer("StaffDocumentQueue", {"items": schema_serializer("StaffDocumentQueueItem", {"id": serializers.UUIDField(), "title": serializers.CharField(), "programme": serializers.CharField(), "unit": serializers.CharField(), "state": serializers.CharField(), "scan_state": serializers.CharField(), "possible_duplicate": serializers.BooleanField()}, many=True)})})
 def staff_documents(request):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
@@ -153,9 +153,9 @@ def staff_documents(request):
     ]})
 
 
+@documented(operation_id="document_intake_staff_detail", description="Retrieve the staff review record for one document, including its permitted preview and available review actions.", request=None, responses={200: schema_serializer("StaffDocumentDetail", {"id": serializers.UUIDField(), "title": serializers.CharField(), "programme": serializers.CharField(), "programme_id": serializers.UUIDField(), "unit": serializers.CharField(), "suggested_unit_title": serializers.CharField(), "suggested_unit_code": serializers.CharField(), "year_number": serializers.IntegerField(), "semester_number": serializers.IntegerField(), "document_type": serializers.CharField(), "source_owner": serializers.CharField(), "rights_basis": serializers.CharField(), "rights_evidence": serializers.CharField(), "description": serializers.CharField(), "suggested_topics": serializers.CharField(), "size_bytes": serializers.IntegerField(), "original_filename": serializers.CharField(), "state": serializers.CharField(), "scan_state": serializers.CharField(), "extraction_state": serializers.CharField(), "possible_duplicate": serializers.BooleanField(), "rights_cleared": serializers.BooleanField(), "academic_approved": serializers.BooleanField(), "available_actions": serializers.JSONField(), "permit_question_generation": serializers.BooleanField(), "permit_resource_display": serializers.BooleanField(), "permit_tutor_use": serializers.BooleanField(), "extracted_preview": serializers.CharField(), "events": serializers.ListField(child=serializers.JSONField())})})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
-@documented(operation_id="document_intake_staff_detail", description="Retrieve the staff review record for one document, including its permitted preview and available review actions.", request=None, responses={200: schema_serializer("StaffDocumentDetail", {"id": serializers.UUIDField(), "title": serializers.CharField(), "programme": serializers.CharField(), "programme_id": serializers.UUIDField(), "unit": serializers.CharField(), "suggested_unit_title": serializers.CharField(), "suggested_unit_code": serializers.CharField(), "year_number": serializers.IntegerField(), "semester_number": serializers.IntegerField(), "document_type": serializers.CharField(), "source_owner": serializers.CharField(), "rights_basis": serializers.CharField(), "rights_evidence": serializers.CharField(), "description": serializers.CharField(), "suggested_topics": serializers.CharField(), "size_bytes": serializers.IntegerField(), "original_filename": serializers.CharField(), "state": serializers.CharField(), "scan_state": serializers.CharField(), "extraction_state": serializers.CharField(), "possible_duplicate": serializers.BooleanField(), "rights_cleared": serializers.BooleanField(), "academic_approved": serializers.BooleanField(), "available_actions": serializers.JSONField(), "permit_question_generation": serializers.BooleanField(), "permit_resource_display": serializers.BooleanField(), "permit_tutor_use": serializers.BooleanField(), "extracted_preview": serializers.CharField(), "events": serializers.ListField(child=serializers.JSONField())})})
 def staff_detail(request, document_id):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
@@ -185,9 +185,9 @@ class ReviewSerializer(serializers.Serializer):
     unit_id = serializers.PrimaryKeyRelatedField(queryset=Unit.objects.all(), source="unit", required=False)
 
 
+@documented(operation_id="document_intake_staff_review", description="Record an authorized staff rights, academic, rejection, hold-release, or unit-mapping decision.", request=ReviewSerializer, responses={200: schema_serializer("StaffDocumentReviewResult", {"id": serializers.UUIDField(), "state": serializers.CharField()})})
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-@documented(operation_id="document_intake_staff_review", description="Record an authorized staff rights, academic, rejection, hold-release, or unit-mapping decision.", request=ReviewSerializer, responses={200: schema_serializer("StaffDocumentReviewResult", {"id": serializers.UUIDField(), "state": serializers.CharField()})})
 def staff_review(request, document_id):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
@@ -217,9 +217,9 @@ class VerifiedUnitSerializer(serializers.Serializer):
     catalogue_verified = serializers.BooleanField(required=True)
 
 
+@documented(operation_id="document_intake_staff_create_verified_unit", description="Verify a missing unit against an existing curriculum and map the uploaded document to it.", request=VerifiedUnitSerializer, responses={200: schema_serializer("StaffDocumentUnitMappingResult", {"id": serializers.UUIDField(), "unit_id": serializers.UUIDField(), "unit_created": serializers.BooleanField(), "state": serializers.CharField()})})
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-@documented(operation_id="document_intake_staff_create_verified_unit", description="Verify a missing unit against an existing curriculum and map the uploaded document to it.", request=VerifiedUnitSerializer, responses={200: schema_serializer("StaffDocumentUnitMappingResult", {"id": serializers.UUIDField(), "unit_id": serializers.UUIDField(), "unit_created": serializers.BooleanField(), "state": serializers.CharField()})})
 def staff_create_and_map_unit(request, document_id):
     """Explicit academic catalogue action; students may never create verified units."""
     if not _enabled():

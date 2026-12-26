@@ -31,23 +31,23 @@ def _enabled():
     return bool(getattr(settings, "NICAT_CONTRIBUTIONS_ENABLED", False))
 
 
+@documented(operation_id="contribution_units_list", description="List units available for student contribution submissions.", request=None, responses={200: schema_serializer("ContributionUnitList", {"items": schema_serializer("ContributionUnit", {"id": serializers.UUIDField(), "title": serializers.CharField()}, many=True)})})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
-@documented(operation_id="contribution_units_list", description="List units available for student contribution submissions.", request=None, responses={200: schema_serializer("ContributionUnitList", {"items": schema_serializer("ContributionUnit", {"id": serializers.UUIDField(), "title": serializers.CharField()}, many=True)})})
 def units(request):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
     return Response({"items": [{"id": str(u.pk), "title": u.title} for u in Unit.objects.order_by("title")[:200]]})
 
 
-@api_view(["GET", "POST"])
-@parser_classes([JSONParser])
-@permission_classes([IsAuthenticated])
-@throttle_classes([ContributionThrottle])
 @documented_methods(
     get={"operation_id": "contributions_list", "description": "List the authenticated student's own contribution submissions.", "request": None, "responses": {200: schema_serializer("StudentContributionList", {"items": StudentContributionSerializer(many=True)})}},
     post={"operation_id": "contributions_submit", "description": "Submit original study notes with the required author and display declarations.", "request": SubmitContributionSerializer, "responses": {201: StudentContributionSerializer}},
 )
+@api_view(["GET", "POST"])
+@parser_classes([JSONParser])
+@permission_classes([IsAuthenticated])
+@throttle_classes([ContributionThrottle])
 def contributions(request):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
@@ -65,9 +65,9 @@ def contributions(request):
     return Response(StudentContributionSerializer(entry).data, status=201)
 
 
+@documented(operation_id="contribution_retrieve", description="Retrieve one contribution belonging to the authenticated student.", request=None, responses={200: StudentContributionSerializer})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
-@documented(operation_id="contribution_retrieve", description="Retrieve one contribution belonging to the authenticated student.", request=None, responses={200: StudentContributionSerializer})
 def contribution_detail(request, contribution_id):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
@@ -75,9 +75,9 @@ def contribution_detail(request, contribution_id):
     return Response(StudentContributionSerializer(entry).data)
 
 
+@documented(operation_id="contribution_withdraw", description="Withdraw the authenticated student's own pending contribution.", request=None, responses={200: schema_serializer("ContributionWithdrawn", {"id": serializers.UUIDField(), "state": serializers.CharField()})})
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-@documented(operation_id="contribution_withdraw", description="Withdraw the authenticated student's own pending contribution.", request=None, responses={200: schema_serializer("ContributionWithdrawn", {"id": serializers.UUIDField(), "state": serializers.CharField()})})
 def contribution_withdraw(request, contribution_id):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)

@@ -17,19 +17,19 @@ class RegistrationThrottle(AnonRateThrottle):
     scope = "auth_register"
     rate = "5/min"
 
+@documented(operation_id="auth_register", description="Register a new student account and return its public profile.", request=RegisterSerializer, responses={201: ProfileSerializer})
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @throttle_classes([RegistrationThrottle])
-@documented(operation_id="auth_register", description="Register a new student account and return its public profile.", request=RegisterSerializer, responses={201: ProfileSerializer})
 def register(request):
     serializer = RegisterSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     user = serializer.save()
     return Response(ProfileSerializer(user).data, status=status.HTTP_201_CREATED)
 
+@documented(operation_id="auth_logout", description="Revoke the authenticated account's refresh token.", request=LogoutSerializer, responses={204: None})
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-@documented(operation_id="auth_logout", description="Revoke the authenticated account's refresh token.", request=LogoutSerializer, responses={204: None})
 def logout_view(request):
     serializer = LogoutSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -42,8 +42,8 @@ def logout_view(request):
         raise ValidationError({"refresh": "Invalid or revoked refresh token"})
     return Response(status=status.HTTP_204_NO_CONTENT)
 
+@documented(operation_id="account_profile_retrieve", description="Return the authenticated account's public profile and feature flags.", request=None, responses={200: ProfileSerializer})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
-@documented(operation_id="account_profile_retrieve", description="Return the authenticated account's public profile and feature flags.", request=None, responses={200: ProfileSerializer})
 def me(request):
     return Response(ProfileSerializer(request.user).data)

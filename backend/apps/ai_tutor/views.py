@@ -22,13 +22,13 @@ class AIMarkingThrottle(UserRateThrottle):
     scope = "ai_marking"
 
 
-@api_view(["GET", "POST"])
-@permission_classes([IsAuthenticated])
-@throttle_classes([AIMarkingThrottle])
 @documented_methods(
     get={"operation_id": "ai_marking_suggestion_retrieve", "description": "Retrieve the existing AI marking proposal for a written-answer grade item; access remains restricted to authorized reviewers.", "request": None, "responses": {200: serializers.JSONField()}},
     post={"operation_id": "ai_marking_suggestion_create", "description": "Request an AI marking proposal for a written-answer grade item without accepting client-supplied prompts.", "request": None, "responses": {200: serializers.JSONField(), 201: serializers.JSONField()}},
 )
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([AIMarkingThrottle])
 def marking_suggestion(request, item_id):
     try:
         require_reviewer(request.user)

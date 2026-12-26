@@ -29,14 +29,14 @@ class QuestionSearchSerializer(serializers.Serializer):
     limit = serializers.IntegerField(required=False, default=20, min_value=1, max_value=50)
 
 
-@api_view(["POST"])
-@permission_classes([IsAuthenticated])
 @documented(operation_id="staff_question_search", description="Search only published, active question revisions and return scoped programme, unit, topic, and tutor-coverage metadata.", request=QuestionSearchSerializer, responses={200: schema_serializer("StaffQuestionSearchResult", {
     "items": schema_serializer("StaffQuestionSearchItem", {"id": serializers.UUIDField(), "question_id": serializers.UUIDField(), "prompt": serializers.CharField(), "kind": serializers.CharField(), "version": serializers.IntegerField(), "max_marks": serializers.CharField(), "unit_id": serializers.UUIDField(), "unit": serializers.CharField(), "topic_id": serializers.UUIDField(), "topic": serializers.CharField(), "approved_excerpt_count": serializers.IntegerField(), "tutor_state": serializers.CharField(allow_null=True)}, many=True),
     "programmes": serializers.ListField(child=serializers.JSONField()), "units": serializers.ListField(child=serializers.JSONField()),
     "topics": serializers.ListField(child=serializers.JSONField()), "total": serializers.IntegerField(),
     "offset": serializers.IntegerField(), "limit": serializers.IntegerField(), "has_more": serializers.BooleanField(),
 })})
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def search_questions(request):
     """POST used for read-only filters because NiCat's JSON BFF rejects query strings.
 
