@@ -210,7 +210,14 @@ def overview(request):
         counts["published"] = QuestionRevision.objects.filter(
             status=QuestionRevision.Status.PUBLISHED, question__is_active=True).count()
     if permissions["review_questions"]:
-        counts["questions_pending"] = pending_uploads(user).count()
+        question_queue = pending_uploads(user)
+        if not user.has_perm("question_generation.review_question_candidate"):
+            question_queue = question_queue.filter(
+                state="approved",
+                job__document__state=DocumentSubmission.State.APPROVED,
+                job__document__ai_consent_provider="",
+            )
+        counts["questions_pending"] = question_queue.count()
     if permissions["sources"] and tools["view_excerpts"]:
         counts["sources_pending"] = SourceExcerpt.objects.filter(state=SourceExcerpt.State.DRAFT).count()
     if permissions["tutor"]:

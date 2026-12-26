@@ -10,7 +10,7 @@ export type DocumentItem = {
   question_status: string | null;
   scan_state: string;
   extraction_state: string;
-  question_counts?: { total: number; pending: number; published: number; declined: number } | null;
+  question_counts?: { total: number; pending: number; approved: number; published: number; declined: number } | null;
   possible_duplicate: boolean;
   created_at: string;
   rejection_reason?: string | null;
@@ -21,6 +21,7 @@ const labels: Record<string, string> = {
   queued: 'Waiting for AI',
   running: 'Preparing questions',
   review: 'Questions awaiting review',
+  ready_to_import: 'Questions approved; waiting for staff publication',
   published: 'Approved questions added to the bank',
   declined: 'No questions approved',
   failed: 'Could not prepare questions. Ask staff to retry using your upload reference.',
@@ -42,7 +43,7 @@ export function statusLabel(item: DocumentItem) {
     return 'The scanner will retry automatically. No need to upload again.';
   if (item.state === 'rejected' && item.scan_state === 'blocked') return 'File blocked during scanning';
   if (item.state === 'pending_scan' && item.scan_state === 'processing') return 'Scanning file';
-  if (item.state === 'questions' && item.question_status)
+  if (item.question_status)
     return labels[item.question_status] ?? 'Processing questions';
   return labels[item.state] ?? 'Checking submission';
 }
@@ -52,7 +53,8 @@ export function progress(item: DocumentItem) {
   if (!counts) return '';
   return [
     counts.published + ' published',
-    counts.pending + ' pending',
+    counts.pending ? counts.pending + ' awaiting review' : '',
+    counts.approved ? counts.approved + ' approved · awaiting import' : '',
     counts.declined ? counts.declined + ' declined' : '',
   ]
     .filter(Boolean)

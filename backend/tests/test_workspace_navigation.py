@@ -37,7 +37,7 @@ def test_upload_progress_and_recent_decisions_are_role_specific(flow):
     first, second = GeneratedQuestionCandidate.objects.order_by("position")
     assert action(reviewer, first.pk, "approve").status_code == 200
     progress = student.get(URL).data["items"][0]
-    assert progress["question_counts"] == {"pending": 1, "total": 2, "published": 1, "declined": 0}
+    assert progress["question_counts"] == {"pending": 1, "total": 2, "approved": 0, "published": 1, "declined": 0}
     assert progress["question_status"] == "review"
     assert first.prompt not in str(progress) and first.explanation not in str(progress)
     assert action(reviewer, second.pk, "reject").status_code == 200

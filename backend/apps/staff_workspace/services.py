@@ -24,7 +24,15 @@ def workspace_permissions(user):
     return {
         "exams": user.has_perms(EXAM_PERMISSIONS),
         "review_questions": settings.NICAT_DOCUMENT_INTAKE_ENABLED and settings.NICAT_QUESTION_GENERATION_ENABLED
-                            and has("question_generation.review_question_candidate"),
+                            and (
+                                has("question_generation.review_question_candidate")
+                                or (
+                                    has("question_generation.import_question_candidate")
+                                    and has("questions.add_question")
+                                    and has("questions.add_questionrevision")
+                                    and has("questions.change_questionrevision")
+                                )
+                            ),
         "questions": has("study_tutor.view_tutorexplanation") and has("questions.view_questionrevision"),
         "marking": has("attempts.review_written_answers"),
         "sources": has("study_tutor.view_sourceexcerpt") or (

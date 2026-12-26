@@ -222,3 +222,266 @@ def test_external_authorization_only_reviewer_gets_minimal_eligible_document_lis
         assert after_item['external_authorized'] is False
         assert after_item['can_authorize'] is True
         assert after_item['can_revoke'] is False
+
+@pytest.mark.django_db
+def test_unlisted_upload_progress_review_import_and_student_practice(intake, monkeypatch):
+    owner, outsider, rights, academic, programme, unit, data, root = intake
+    User = get_user_model()
+
+    # The upload is intentionally not mapped yet and carries no external-AI consent.
+    unlisted = {key: value for key, value in data.items() if key != "unit_id"}
+    unlisted.update({
+        "suggested_unit_title": "Computer Graphics",
+        "suggested_unit_code": "CG-301",
+        "year_number": 3,
+        "semester_number": 1,
+    })
+    with override_settings(
+        NICAT_DOCUMENT_INTAKE_ENABLED=True,
+        NICAT_QUESTION_GENERATION_ENABLED=True,
+        NICAT_QUESTION_AI_PROVIDER="openai",
+        NICAT_QUESTION_AI_REMOTE_ENABLED=True,
+        NICAT_AI_MODEL="test-only",
+        NICAT_DOCUMENT_PRIVATE_ROOT=root,
+        NICAT_STAFF_WORKSPACE_ENABLED=True,
+    ):
+        uploaded = client_for(owner).post(
+            "/api/v1/document-intake/",
+            {
+                **unlisted,
+                "file": SimpleUploadedFile(
+                    "graphics.txt",
+                    ("Computer graphics studies coordinate geometry and transformations. " * 12).encode(),
+                    content_type="text/plain",
+                ),
+            },
+            format="multipart",
+        )
+        assert uploaded.status_code == 201, uploaded.data
+        document_id = uploaded.data["id"]
+        assert uploaded.data["state"] == DocumentSubmission.State.PENDING_SCAN
+        assert not uploaded.data.get("ai_consent_provider")
+
+        monkeypatch.setattr(
+            "apps.document_intake.services.scan_with_clamav",
+            lambda path: "clean",
+        )
+        assert process_one(document_id) == "ready"
+        document = DocumentSubmission.objects.get(pk=document_id)
+        assert document.state == DocumentSubmission.State.NEEDS_MAPPING
+        assert document.ai_consent_provider == ""
+
+        # The verified unit is linked by an authorized mapper before rights review.
+        rights.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="document_intake",
+                codename="map_document_units",
+            )
+        )
+        map_response = client_for(rights).post(
+            f"/api/v1/document-intake/staff/{document_id}/review/",
+            {
+                "action": "map_unit",
+                "unit_id": str(unit.pk),
+                "rationale": "Verified this course against the programme curriculum and its unit listing.",
+            },
+            format="json",
+        )
+        assert map_response.status_code == 200, map_response.data
+        assert map_response.data["state"] == DocumentSubmission.State.PENDING_REVIEW
+
+        rationale = "Verified authorship, permitted question drafting and alignment with the course syllabus."
+        rights_response = client_for(rights).post(
+            f"/api/v1/document-intake/staff/{document_id}/review/",
+            {"action": "rights_clear", "rationale": rationale},
+            format="json",
+        )
+        assert rights_response.status_code == 200, rights_response.data
+        academic_response = client_for(academic).post(
+            f"/api/v1/document-intake/staff/{document_id}/review/",
+            {"action": "academic_approve", "rationale": rationale},
+            format="json",
+        )
+        assert academic_response.status_code == 200, academic_response.data
+        document.refresh_from_db()
+        assert document.state == DocumentSubmission.State.APPROVED
+
+        # A rights reviewer authorizes the configured vendor; the uploader does not.
+        grant(rights, "approve_external_question_ai")
+        rights = User.objects.get(pk=rights.pk)
+        authorization = client_for(rights).post(
+            BASE + "external-authorizations/",
+            {
+                "document_id": str(document.pk),
+                "rationale": "Reviewed the ownership evidence, vendor terms, processing scope and data minimization.",
+                "revoke": False,
+            },
+            format="json",
+        )
+        assert authorization.status_code == 200, authorization.data
+        assert authorization.data["authorized"] is True
+
+        requester = User.objects.create_user(
+            email="unlisted-generation-requester@example.test",
+            password="GoodPass123!",
+            is_staff=True,
+        )
+        reviewer = User.objects.create_user(
+            email="unlisted-question-reviewer@example.test",
+            password="GoodPass123!",
+            is_staff=True,
+        )
+        publisher = User.objects.create_user(
+            email="unlisted-question-publisher@example.test",
+            password="GoodPass123!",
+            is_staff=True,
+        )
+        grant(requester, "request_question_generation")
+        grant(reviewer, "review_question_candidate")
+        grant(publisher, "import_question_candidate")
+        for codename in (
+            "add_question",
+            "add_questionrevision",
+            "change_questionrevision",
+        ):
+            publisher.user_permissions.add(
+                Permission.objects.get(
+                    content_type__app_label="questions",
+                    codename=codename,
+                )
+            )
+        assert not publisher.has_perm("question_generation.request_question_generation")
+        assert not publisher.has_perm("question_generation.review_question_candidate")
+
+        topic = Topic.objects.create(unit=unit, title="Computer Graphics Transformations")
+        queued = client_for(requester).post(
+            BASE + "jobs/",
+            {
+                "document_id": str(document.pk),
+                "topic_id": str(topic.pk),
+                "count": 1,
+                "kind": "mcq",
+                "difficulty": "medium",
+            },
+            format="json",
+        )
+        assert queued.status_code == 201, queued.data
+        job = QuestionGenerationJob.objects.get(pk=queued.data["id"])
+
+        def student_document():
+            history = client_for(owner).get("/api/v1/document-intake/")
+            assert history.status_code == 200, history.data
+            return next(item for item in history.data["items"] if item["id"] == str(document.pk))
+
+        # The upload remains approved for question drafting while a manual job is queued.
+        assert student_document()["question_status"] == "queued"
+
+        quote = document.extracted_text[:115]
+
+        def fake_provider(**kwargs):
+            return [
+                dict(
+                    kind="mcq",
+                    prompt="After translating point (2,3) by vector (4,1), what point results?",
+                    options=["(6,4)", "(6,3)", "(2,4)", "(4,1)"],
+                    correct_index=0,
+                    explanation="The translated coordinates are the original coordinates plus their offsets.",
+                    evidence_quote=quote,
+                    rubric=[],
+                )
+            ]
+
+        monkeypatch.setattr("apps.question_generation.services.generate_questions", fake_provider)
+        assert process_job(job.pk) == "complete"
+        student_progress = student_document()
+        assert student_progress["question_status"] == "review"
+        assert student_progress["question_counts"] == {
+            "total": 1,
+            "pending": 1,
+            "approved": 0,
+            "published": 0,
+            "declined": 0,
+        }
+
+        reviewer_inbox = client_for(reviewer).get(BASE + "inbox/")
+        assert reviewer_inbox.status_code == 200, reviewer_inbox.data
+        candidate_row = next(
+            item for item in reviewer_inbox.data["items"]
+            if item["document"] == document.title
+        )
+        assert candidate_row["state"] == GeneratedQuestionCandidate.State.DRAFT
+        assert candidate_row["requires_import"] is True
+
+        # A publisher without review permission cannot inspect unreviewed drafts
+        # or access the generation-job detail API.
+        publisher_inbox_before = client_for(publisher).get(BASE + "inbox/")
+        assert publisher_inbox_before.status_code == 200, publisher_inbox_before.data
+        assert publisher_inbox_before.data["items"] == []
+        assert publisher_inbox_before.data["total"] == 0
+        assert client_for(publisher).get(BASE + "jobs/").status_code == 403
+
+        candidate_id = candidate_row["id"]
+        approved = client_for(reviewer).post(
+            BASE + f"candidates/{candidate_id}/action/",
+            {
+                "action": "approve",
+                "note": "Checked the answer, explanation, evidence and publication permissions carefully.",
+                "topic_id": str(topic.pk),
+                "review_confirmed": True,
+                "review_version": candidate_row["review_version"],
+            },
+            format="json",
+        )
+        assert approved.status_code == 200, approved.data
+        assert approved.data["state"] == GeneratedQuestionCandidate.State.APPROVED
+        assert approved.data.get("bank_revision_id") is None
+        assert student_document()["question_status"] == "ready_to_import"
+
+        # An import-only staff member can open the queue and overview without
+        # being granted review or question-generation request permission.
+        overview = client_for(publisher).get("/api/v1/staff/overview/")
+        assert overview.status_code == 200, overview.data
+        assert overview.data["permissions"]["review_questions"] is True
+        assert overview.data["permissions"]["generate"] is False
+        assert overview.data["tools"]["question_generation_review"] is False
+        assert overview.data["tools"]["question_generation_import"] is True
+        assert overview.data["counts"]["questions_pending"] == 1
+
+        publisher_inbox = client_for(publisher).get(BASE + "inbox/")
+        assert publisher_inbox.status_code == 200, publisher_inbox.data
+        approved_row = next(
+            item for item in publisher_inbox.data["items"]
+            if item["id"] == candidate_id
+        )
+        assert approved_row["state"] == GeneratedQuestionCandidate.State.APPROVED
+        assert approved_row["requires_import"] is True
+
+        imported = client_for(publisher).post(
+            BASE + f"candidates/{candidate_id}/action/",
+            {"action": "import"},
+            format="json",
+        )
+        assert imported.status_code == 200, imported.data
+        assert imported.data["status"] == "published"
+        assert student_document()["question_status"] == "published"
+        assert student_document()["question_counts"]["published"] == 1
+
+        # The published question can now be selected by the student's practice flow.
+        catalogue = client_for(owner).get("/api/v1/practice/catalogue/")
+        assert catalogue.status_code == 200, catalogue.data
+        available_unit = next(
+            item for item in catalogue.data["units"] if item["id"] == str(unit.pk)
+        )
+        assert available_unit["count"] >= 1
+        practice = client_for(owner).post(
+            "/api/v1/practice/sessions/",
+            {
+                "unit_id": str(unit.pk),
+                "topic_id": str(topic.pk),
+                "count": 1,
+            },
+            format="json",
+        )
+        assert practice.status_code == 201, practice.data
+        assert practice.data["mode"] == "practice"
+        assert len(practice.data["questions"]) == 1

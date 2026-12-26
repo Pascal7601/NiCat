@@ -12,6 +12,8 @@ type Draft = {
   document: string;
   unit: string;
   provider: string;
+  state: 'draft' | 'approved' | 'rejected' | 'imported';
+  requires_import: boolean;
   material: string;
   owner: string;
   permission: string;
@@ -73,9 +75,10 @@ function PaperText({ text, onUse }: { text: string; onUse: (question: string) =>
   );
 }
 
-function PublicationCheck({ question, disabled, publish }: {
+function PublicationCheck({ question, disabled, requiresImport, publish }: {
   question: Draft;
   disabled: boolean;
+  requiresImport: boolean;
   publish: (topic: string) => void;
 }) {
   const [topic, setTopic] = useState(question.topics.length === 1 ? question.topics[0].id : '');
@@ -105,9 +108,13 @@ function PublicationCheck({ question, disabled, publish }: {
           checked={confirmed}
           onChange={(event) => setConfirmed(event.target.checked)}
         />
-        {question.kind === 'mcq'
-          ? 'I checked the options, correct answer, explanation and permission to publish.'
-          : 'I checked the marking rubric, explanation and permission to publish.'}
+        {requiresImport
+          ? question.kind === 'mcq'
+            ? 'I checked the options, correct answer, explanation and source rights. An authorized publisher will import this approved candidate separately.'
+            : 'I checked the marking rubric, explanation and source rights. An authorized publisher will import this approved candidate separately.'
+          : question.kind === 'mcq'
+            ? 'I checked the options, correct answer, explanation and permission to publish.'
+            : 'I checked the marking rubric, explanation and permission to publish.'}
       </label>
       <div>
         <button
@@ -115,7 +122,11 @@ function PublicationCheck({ question, disabled, publish }: {
           disabled={disabled || !topic || !confirmed}
           onClick={() => publish(topic)}
         >
-          {question.paper?.excerpt ? 'Confirm match & publish' : 'Approve & publish'}
+          {requiresImport
+            ? 'Approve for import'
+            : question.paper?.excerpt
+              ? 'Confirm match & publish'
+              : 'Approve & publish'}
         </button>
       </div>
     </div>
@@ -123,12 +134,13 @@ function PublicationCheck({ question, disabled, publish }: {
 }
 
 export default function ReviewQuestions() {
-  const { permissions } = useOverview();
+  const { permissions, tools } = useOverview();
   const [queue, setQueue] = useState<Inbox>();
   const [editing, setEditing] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [notes, setNotes] = useState<Record<string, string>>({});
 
   async function refresh(page = 1) {
     setBusy(true);
@@ -152,14 +164,22 @@ export default function ReviewQuestions() {
     return () => window.clearInterval(timer);
   }, [queue, busy, editing, error]);
 
-  async function decide(q: Draft, action: 'approve' | 'reject' | 'edit', topic?: string) {
+  async function decide(
+    q: Draft,
+    action: 'approve' | 'reject' | 'edit' | 'import',
+    topic?: string,
+  ) {
     setBusy(true);
     setError('');
     setMessage('');
     const { prompt, kind, options, correct_index, explanation, rubric, evidence_quote } = q;
+    const note = notes[q.id]?.trim() ?? '';
     const body =
       action === 'edit'
-        ? { prompt, kind, options, correct_index, explanation, rubric, evidence_quote }
+        ? {
+            prompt, kind, options, correct_index, explanation, rubric, evidence_quote,
+            ...(q.requires_import ? { note } : {}),
+          }
         : action === 'approve'
           ? {
               action,
@@ -167,8 +187,11 @@ export default function ReviewQuestions() {
               topic_id: topic,
               review_confirmed: true,
               review_version: q.review_version,
+              ...(q.requires_import ? { note } : {}),
             }
-          : { action };
+          : action === 'reject'
+            ? { action, ...(q.requires_import ? { note } : {}) }
+            : { action };
     try {
       await clientRequest(root + 'candidates/' + q.id + (action === 'edit' ? '/edit/' : '/action/'), {
         method: 'POST',
@@ -177,10 +200,14 @@ export default function ReviewQuestions() {
       setEditing(undefined);
       setMessage(
         action === 'approve'
-          ? 'Published to the question bank.'
-          : action === 'reject'
-            ? 'Question rejected.'
-            : 'Changes saved. Check the updated question before approval.',
+          ? q.requires_import
+            ? 'Candidate approved. It is waiting for an authorized publisher to import it.'
+            : 'Published to the question bank.'
+          : action === 'import'
+            ? 'Published to the question bank.'
+            : action === 'reject'
+              ? 'Question rejected.'
+              : 'Changes saved. Check the updated question before approval.',
       );
       await refresh(queue?.page);
     } catch (e) {
@@ -193,13 +220,13 @@ export default function ReviewQuestions() {
   return (
     <StaffFrame
       title="Review questions"
-      description="Check the question, suggested answer and permission to reuse the material. Approval publishes this question to the bank."
+      description="Check generated questions from approved documents. Some uploads need a separate authorized publisher to import approved candidates into the question bank."
     >
       <div className={styles.stack} style={{ maxWidth: 860 }}>
         <div className={styles.heading}>
           <strong>
             {queue
-              ? queue.total + ' awaiting review'
+              ? queue.total + ' awaiting review or publication'
               : error
                 ? 'Review queue unavailable'
                 : 'Loading questions…'}
@@ -267,10 +294,10 @@ export default function ReviewQuestions() {
         )}
         {queue?.total === 0 && !queue.scanning && !queue.preparing && (
           <section className="card">
-            <h2>No questions waiting for review</h2>
+            <h2>No questions waiting for action</h2>
             <p className="muted">
-              New drafts from other students appear here after scanning and AI preparation. You cannot
-              approve your own uploads.
+              New drafts from other students appear here after scanning and preparation. Approved
+              candidates remain here until an authorized publisher imports them.
             </p>
             {permissions.questions && (
               <Link className="text-link" href="/staff/questions">
@@ -527,36 +554,105 @@ export default function ReviewQuestions() {
                     </ul>
                   )}
                   {!q.paper && <blockquote>{q.evidence_quote}</blockquote>}
-                  {q.provider === 'mock' ? (
-                    <p className="muted">Test draft. Only rejection is available.</p>
+                  {q.state === 'approved' && q.requires_import ? (
+                    tools.question_generation_import ? (
+                      <div className={styles.actions}>
+                        <button
+                          className="button"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void decide(q, 'import')}
+                        >
+                          Import to question bank
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="banner-warning" role="status">
+                        Approved and waiting for a staff member with question-bank publishing
+                        permission to import it.
+                      </p>
+                    )
+                  ) : q.state !== 'draft' ? (
+                    <p className="muted">This candidate has already been {q.state}.</p>
+                  ) : q.provider === 'mock' ? (
+                    <>
+                      <p className="muted">Test draft. It cannot be published.</p>
+                      {tools.question_generation_review && (
+                        <>
+                          {q.requires_import && (
+                            <label>
+                              Academic review rationale (at least 25 characters)
+                              <textarea
+                                rows={3}
+                                value={notes[q.id] ?? ''}
+                                onChange={(event) =>
+                                  setNotes((current) => ({ ...current, [q.id]: event.target.value }))
+                                }
+                              />
+                            </label>
+                          )}
+                          <button
+                            className="button ghost"
+                            type="button"
+                            disabled={busy || (q.requires_import && (notes[q.id] ?? '').trim().length < 25)}
+                            onClick={() => void decide(q, 'reject')}
+                          >
+                            Reject test draft
+                          </button>
+                        </>
+                      )}
+                    </>
+                  ) : tools.question_generation_review ? (
+                    <>
+                      {q.requires_import && (
+                        <label>
+                          Academic review rationale (at least 25 characters)
+                          <textarea
+                            rows={3}
+                            value={notes[q.id] ?? ''}
+                            onChange={(event) =>
+                              setNotes((current) => ({ ...current, [q.id]: event.target.value }))
+                            }
+                          />
+                        </label>
+                      )}
+                      <PublicationCheck
+                        key={q.review_version}
+                        question={q}
+                        requiresImport={q.requires_import}
+                        disabled={
+                          busy || !!editing || blocked ||
+                          (q.requires_import && (notes[q.id] ?? '').trim().length < 25)
+                        }
+                        publish={(topic) => void decide(q, 'approve', topic)}
+                      />
+                      <div className={styles.actions}>
+                        <button
+                          className="button ghost"
+                          disabled={
+                            busy || !!editing ||
+                            (q.requires_import && (notes[q.id] ?? '').trim().length < 25)
+                          }
+                          onClick={() =>
+                            setEditing(
+                              mcq ? { ...q, rubric: [] } : { ...q, options: [], correct_index: null },
+                            )
+                          }
+                        >
+                          Edit
+                        </button>
+                        <button
+                          className="button ghost"
+                          disabled={busy || !!editing || (q.requires_import && (notes[q.id] ?? '').trim().length < 25)}
+                          onClick={() => void decide(q, 'reject')}
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </>
                   ) : (
-                    <PublicationCheck
-                      key={q.review_version}
-                      question={q}
-                      disabled={busy || !!editing || blocked}
-                      publish={(topic) => void decide(q, 'approve', topic)}
-                    />
+                    <p className="muted">Waiting for an independent question reviewer.</p>
                   )}
-                  <div className={styles.actions}>
-                    <button
-                      className="button ghost"
-                      disabled={busy || !!editing || q.provider === 'mock'}
-                      onClick={() =>
-                        setEditing(
-                          mcq ? { ...q, rubric: [] } : { ...q, options: [], correct_index: null },
-                        )
-                      }
-                    >
-                      Edit
-                    </button>
-                    <button
-                      className="button ghost"
-                      disabled={busy || !!editing}
-                      onClick={() => void decide(q, 'reject')}
-                    >
-                      Reject
-                    </button>
-                  </div>
                 </>
               )}
             </article>

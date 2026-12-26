@@ -8,6 +8,7 @@ from difflib import SequenceMatcher
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.academics.models import Topic, Unit
@@ -41,11 +42,33 @@ def text_hash(text):
 
 
 def pending_uploads(user):
-    return GeneratedQuestionCandidate.objects.filter(
+    """Return candidates that still require reviewer action or authorized import.
+
+    Consent-first uploads publish through the review decision while their source
+    remains in QUESTIONS. Staff-reviewed uploads keep the source APPROVED and
+    require a separate import permission after candidate approval.
+    """
+    awaiting_review = Q(
         state=GeneratedQuestionCandidate.State.DRAFT,
+        job__document__state__in=(
+            DocumentSubmission.State.QUESTIONS,
+            DocumentSubmission.State.APPROVED,
+        ),
+    )
+    awaiting_import = Q(
+        state=GeneratedQuestionCandidate.State.APPROVED,
+        job__document__state=DocumentSubmission.State.APPROVED,
+        job__document__ai_consent_provider="",
+    )
+    return GeneratedQuestionCandidate.objects.filter(
         job__state=QuestionGenerationJob.State.COMPLETE,
-        job__document__state=DocumentSubmission.State.QUESTIONS,
-    ).exclude(job__document__student=user).exclude(job__requested_by=user).order_by(
+    ).filter(
+        awaiting_review | awaiting_import,
+    ).exclude(
+        job__document__student=user,
+    ).exclude(
+        job__requested_by=user,
+    ).order_by(
         "job__created_at", "job_id", "position"
     )
 
