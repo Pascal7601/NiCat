@@ -204,7 +204,7 @@ export default function StaffContributions() {
                   </button>}
                 </div>
               )}
-              {!canEditRights && !selected.rights_reviewed_by && (
+              {!canEditRights && !canReviewRights && !selected.rights_reviewed_by && (
                 <p className="muted tiny">Your role has read-only access to rights review.</p>
               )}
 
@@ -262,7 +262,7 @@ export default function StaffContributions() {
                   Academic approval is unavailable while the rights hold remains active. An authorized content reviewer may reject the submission.
                 </p>
               )}
-              {!canEditAcademic && selected.state !== 'approved' && (
+              {!canEditAcademic && !canReviewAcademic && selected.state !== 'approved' && (
                 <p className="muted tiny">Your role has read-only access to academic review.</p>
               )}
 
