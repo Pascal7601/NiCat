@@ -760,7 +760,7 @@ export default function PastPaperReviewPage() {
                             </>}
                         </div>
                     )}
-                    {form.state === "verified" && tools.past_papers_request_variations && (
+                    {form.state === "verified" && (
                         <div
                             style={{
                                 borderTop: "1px solid var(--border,#ddd)",
@@ -768,6 +768,7 @@ export default function PastPaperReviewPage() {
                                 paddingTop: 14,
                             }}
                         >
+                            {tools.past_papers_request_variations && <>
                             <h3>Generate new practice variations</h3>
                             <p className="muted tiny">
                                 Only from a verified question AND verified
@@ -848,6 +849,7 @@ export default function PastPaperReviewPage() {
                             >
                                 Queue private variations
                             </button>
+                            </>}
                             {provider !== "mock" && tools.past_papers_external_authorization && (
                                 <div style={{ marginTop: 16 }}>
                                     <h4>
