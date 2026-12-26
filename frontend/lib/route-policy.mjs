@@ -163,6 +163,7 @@ ALLOWED.POST.push(
 ALLOWED.GET.push(
     /^\/question-generation\/inbox\/(?:page\/[1-9]\d{0,8}\/)?$/,
     /^\/question-generation\/sources\/$/,
+    /^\/question-generation\/external-authorizations\/$/,
     /^\/question-generation\/jobs\/$/,
     new RegExp(`^/question-generation/jobs/${U}/$`),
 );

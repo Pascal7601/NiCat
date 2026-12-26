@@ -161,3 +161,64 @@ def test_repeated_active_generation_request_does_not_create_duplicate_job(verifi
             state__in=(QuestionGenerationJob.State.QUEUED, QuestionGenerationJob.State.RUNNING),
         ).count() == 2
 
+
+@pytest.mark.django_db
+def test_external_authorization_only_reviewer_gets_minimal_eligible_document_list(verified):
+    owner, outsider, rights, academic, requester, reviewer, doc, topic, root = verified
+    cfg = dict(
+        NICAT_QUESTION_GENERATION_ENABLED=True,
+        NICAT_QUESTION_AI_PROVIDER='openai',
+        NICAT_QUESTION_AI_REMOTE_ENABLED=True,
+        NICAT_DOCUMENT_PRIVATE_ROOT=root,
+    )
+    with override_settings(**cfg):
+        response = client_for(rights).get(BASE+'external-authorizations/')
+        assert response.status_code == 200, response.data
+        assert response.data['provider'] == 'openai'
+        assert len(response.data['items']) == 1
+        item = response.data['items'][0]
+        assert set(item) == {
+            'id', 'title', 'programme', 'unit',
+            'external_authorized', 'can_authorize', 'can_revoke',
+        }
+        assert item['id'] == str(doc.pk)
+        assert item['can_authorize'] is True
+        assert item['can_revoke'] is False
+        assert 'extracted_text' not in item
+        assert 'extracted_preview' not in item
+
+        # Rights-only access must not grant generation source/job or candidate access.
+        assert client_for(rights).get(BASE+'sources/').status_code == 403
+        assert client_for(rights).get(BASE+'jobs/').status_code == 403
+        assert client_for(rights).post(BASE+'jobs/', {
+            'document_id': str(doc.pk), 'topic_id': str(topic.pk),
+            'count': 1, 'kind': 'mcq', 'difficulty': 'medium',
+        }, format='json').status_code == 403
+
+        authorized = client_for(rights).post(BASE+'external-authorizations/', {
+            'document_id': str(doc.pk),
+            'rationale': 'Reviewed ownership permission, vendor processing terms and data minimization.',
+            'revoke': False,
+        }, format='json')
+        assert authorized.status_code == 200, authorized.data
+        assert authorized.data['authorized'] is True
+
+        active = client_for(rights).get(BASE+'external-authorizations/')
+        active_item = active.data['items'][0]
+        assert active_item['external_authorized'] is True
+        assert active_item['can_authorize'] is False
+        assert active_item['can_revoke'] is True
+
+        revoked = client_for(rights).post(BASE+'external-authorizations/', {
+            'document_id': str(doc.pk),
+            'rationale': 'Revoke the prior approval after reviewing the changed vendor processing scope.',
+            'revoke': True,
+        }, format='json')
+        assert revoked.status_code == 200, revoked.data
+        assert revoked.data['authorized'] is False
+
+        after_revoke = client_for(rights).get(BASE+'external-authorizations/')
+        after_item = after_revoke.data['items'][0]
+        assert after_item['external_authorized'] is False
+        assert after_item['can_authorize'] is True
+        assert after_item['can_revoke'] is False

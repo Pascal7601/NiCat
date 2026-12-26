@@ -16,6 +16,7 @@ import {
     LayoutDashboard,
     LibraryBig,
     MessageSquareText,
+    ShieldCheck,
 } from "lucide-react";
 import LogoutButton from "@/components/LogoutButton";
 import { useOverview } from "@/components/staff/StaffAccessGate";
@@ -44,6 +45,12 @@ const staffLinks = [
         label: "Document intake",
         icon: FileUp,
         permission: "documents",
+    },
+    {
+        href: "/staff/external-authorizations",
+        label: "External AI rights",
+        icon: ShieldCheck,
+        permission: "external_authorization",
     },
     {
         href: "/staff/sources",
