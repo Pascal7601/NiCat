@@ -169,6 +169,34 @@ def overview(request):
         "generate_tutor": settings.NICAT_AI_TUTOR_GENERATION_ENABLED and has("study_tutor.approve_tutor_content"),
         "tutor_enabled": settings.NICAT_AI_TUTOR_ENABLED or settings.NICAT_AI_TUTOR_GENERATION_ENABLED,
         "followups_enabled": settings.NICAT_AI_TUTOR_ENABLED and settings.NICAT_AI_FOLLOWUPS_ENABLED,
+        # Fine-grained UI capabilities mirror the existing action-level API guards.
+        "contribution_rights_review": has("contributions.review_contribution_rights"),
+        "contribution_rights_edit": has("contributions.review_contribution_rights")
+                                    and has("contributions.change_contribution"),
+        "contribution_content_review": has("contributions.review_contribution_content"),
+        "contribution_content_edit": has("contributions.review_contribution_content")
+                                    and has("contributions.change_contribution"),
+        "past_papers_extract": settings.NICAT_PAST_PAPERS_ENABLED
+                               and has("past_papers.extract_paper_questions"),
+        "past_papers_verify": settings.NICAT_PAST_PAPERS_ENABLED
+                              and has("past_papers.verify_paper_questions"),
+        "past_papers_request_variations": settings.NICAT_PAST_PAPERS_ENABLED
+                                          and has("past_papers.request_paper_variations"),
+        "past_papers_review_variations": settings.NICAT_PAST_PAPERS_ENABLED
+                                         and has("past_papers.review_paper_variations"),
+        "past_papers_external_authorization": settings.NICAT_PAST_PAPERS_ENABLED
+                                              and has("question_generation.approve_external_question_ai"),
+        "question_generation_request": settings.NICAT_QUESTION_GENERATION_ENABLED
+                                       and has("question_generation.request_question_generation"),
+        "question_generation_review": settings.NICAT_QUESTION_GENERATION_ENABLED
+                                      and has("question_generation.review_question_candidate"),
+        "question_generation_import": settings.NICAT_QUESTION_GENERATION_ENABLED
+                                      and has("question_generation.import_question_candidate")
+                                      and has("questions.add_question")
+                                      and has("questions.add_questionrevision")
+                                      and has("questions.change_questionrevision"),
+        "question_generation_external_authorization": settings.NICAT_QUESTION_GENERATION_ENABLED
+                                                      and has("question_generation.approve_external_question_ai"),
     }
     counts = {}
     if permissions["marking"]:
