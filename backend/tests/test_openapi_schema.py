@@ -25,7 +25,7 @@ def _api_operations(patterns, prefix=""):
         allowed = set(getattr(view_class, "http_method_names", ()))
         for method in ("get", "post", "put", "patch", "delete"):
             if method in allowed and callable(getattr(view_class, method, None)):
-                openapi_path = re.sub(r"<(?:[^>:]+:)?([^>]+)>", r"{\\1}", route)
+                openapi_path = re.sub(r"<(?:[^>:]+:)?([^>]+)>", r"{\1}", route)
                 yield "/" + openapi_path.lstrip("/"), method
 
 
