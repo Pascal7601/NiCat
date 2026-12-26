@@ -3,6 +3,7 @@ import hashlib
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
+from django.db.models import F, Q
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
@@ -13,7 +14,7 @@ from rest_framework.response import Response
 from apps.academics.models import Topic
 from apps.document_intake.models import DocumentSubmission
 
-from .models import GeneratedQuestionCandidate, QuestionGenerationJob
+from .models import ExternalSourceAuthorization, GeneratedQuestionCandidate, QuestionGenerationJob
 from .services import (
     GenerationConflict,
     authorize_external,
@@ -255,13 +256,82 @@ def candidate_action(request, candidate_id):
     return Response(serialize_candidate(result))
 
 
-@api_view(['POST'])
+@api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 def external_authorization(request):
     off=gate()
     if off is not None:
         return off
     require_staff(request.user,'question_generation.approve_external_question_ai')
+
+    if request.method == 'GET':
+        provider = getattr(settings, 'NICAT_QUESTION_AI_PROVIDER', 'mock').lower()
+        eligible = (
+            Q(
+                state=DocumentSubmission.State.APPROVED,
+                scan_state=DocumentSubmission.ScanState.CLEAN,
+                extraction_state=DocumentSubmission.ExtractionState.DONE,
+                document_type__in=(
+                    DocumentSubmission.DocumentType.OWN_NOTES,
+                    DocumentSubmission.DocumentType.AUTHORIZED_NOTES,
+                ),
+                unit__isnull=False,
+                permit_question_generation=True,
+                rights_reviewed_by_id__isnull=False,
+                academic_reviewed_by_id__isnull=False,
+                possible_duplicate=False,
+                extracted_text__gt='',
+            )
+            & ~Q(rights_reviewed_by_id=F('academic_reviewed_by_id'))
+        )
+        active_authorization = Q(
+            external_question_ai_authorization__isnull=False,
+            external_question_ai_authorization__revoked_at__isnull=True,
+        )
+        documents = DocumentSubmission.objects.filter(
+            ai_consent_provider='',
+        ).exclude(
+            student=request.user,
+        ).filter(
+            eligible | active_authorization,
+        ).select_related(
+            'programme', 'unit', 'external_question_ai_authorization',
+        ).order_by('-created_at')[:150]
+
+        items = []
+        for document in documents:
+            authorization = None
+            try:
+                authorization = document.external_question_ai_authorization
+            except ExternalSourceAuthorization.DoesNotExist:
+                pass
+
+            is_eligible = valid_source(document)
+            can_revoke = bool(authorization and authorization.revoked_at is None)
+            if not is_eligible and not can_revoke:
+                continue
+
+            current_authorization = bool(
+                authorization
+                and authorization.revoked_at is None
+                and authorization.provider == provider
+                and authorization.approved_source_hash == document.sha256
+                and authorization.approved_extracted_sha256 == hashlib.sha256(
+                    document.extracted_text.encode('utf-8')
+                ).hexdigest()
+            )
+            items.append({
+                'id': str(document.pk),
+                'title': document.title,
+                'programme': document.programme.name,
+                'unit': document.unit.title if document.unit_id else '',
+                'external_authorized': current_authorization,
+                'can_authorize': is_eligible and provider == 'openai' and not current_authorization,
+                'can_revoke': can_revoke,
+            })
+
+        return Response({'provider': provider, 'items': items})
+
     ser=RemoteReviewSerializer(data=request.data)
     ser.is_valid(raise_exception=True)
     try:
