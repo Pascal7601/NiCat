@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from apps.academics.models import Programme, Unit
 
-from .models import DocumentSubmission
+from .models import DocumentReviewEvent, DocumentSubmission
 from .services import upload_provider
 
 
@@ -53,6 +53,15 @@ class StudentDocumentSerializer(serializers.ModelSerializer):
 
     question_status = serializers.SerializerMethodField()
     question_counts = serializers.SerializerMethodField()
+    rejection_reason = serializers.SerializerMethodField()
+
+    def get_rejection_reason(self, obj):
+        # Only rejection feedback is student-visible; rights and mapping rationales
+        # remain part of the internal staff audit trail.
+        for event in obj.events.all():
+            if event.action == "reject":
+                return event.rationale
+        return None
 
     def get_question_counts(self, obj):
         if obj.state != obj.State.QUESTIONS:
@@ -78,5 +87,6 @@ class StudentDocumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = DocumentSubmission
         fields = ("id", "title", "programme_title", "unit_title", "suggested_unit_title", "state",
-                  "scan_state", "extraction_state", "possible_duplicate", "created_at", "question_status", "question_counts")
+                  "scan_state", "extraction_state", "possible_duplicate", "created_at", "question_status", "question_counts",
+                  "rejection_reason")
         read_only_fields = fields
