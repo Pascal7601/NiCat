@@ -53,7 +53,7 @@ test.describe('past-paper feature and permission messaging', () => {
       permissions: { past_papers: true },
       tools: { past_papers_enabled: false },
     });
-    await page.route('**/api/nicat/past-papers/', (route) => {
+    await page.route('**/api/nicat/past-papers', (route) => {
       paperReads += 1;
       return route.fulfill({ json: { items: [], topics: [], unit_ids: {}, provider: 'mock' } });
     });
@@ -70,7 +70,7 @@ test.describe('past-paper feature and permission messaging', () => {
       permissions: { past_papers: false },
       tools: { past_papers_enabled: true },
     });
-    await page.route('**/api/nicat/past-papers/', (route) => {
+    await page.route('**/api/nicat/past-papers', (route) => {
       paperReads += 1;
       return route.fulfill({ json: { items: [], topics: [], unit_ids: {}, provider: 'mock' } });
     });
@@ -89,7 +89,7 @@ test.describe('past-paper feature and permission messaging', () => {
       permissions: { past_papers: true },
       tools: { past_papers_enabled: true },
     });
-    await page.route('**/api/nicat/past-papers/', (route) => {
+    await page.route('**/api/nicat/past-papers', (route) => {
       paperReads += 1;
       return route.fulfill({ json: { items: [], topics: [], unit_ids: {}, provider: 'mock' } });
     });
@@ -111,7 +111,7 @@ test.describe('external AI rights reviewer role boundaries', () => {
     await mockOverview(page, {
       permissions: { external_authorization: true, generate: false },
     });
-    await page.route('**/api/nicat/question-generation/external-authorizations/', (route) => {
+    await page.route('**/api/nicat/question-generation/external-authorizations', (route) => {
       authorizationReads += 1;
       return route.fulfill({
         json: {
@@ -128,11 +128,11 @@ test.describe('external AI rights reviewer role boundaries', () => {
         },
       });
     });
-    await page.route('**/api/nicat/question-generation/sources/', (route) => {
+    await page.route('**/api/nicat/question-generation/sources', (route) => {
       sourceReads += 1;
       return route.fulfill({ json: { items: [], topics: [], provider: 'openai' } });
     });
-    await page.route('**/api/nicat/question-generation/jobs/', (route) => {
+    await page.route('**/api/nicat/question-generation/jobs', (route) => {
       jobReads += 1;
       return route.fulfill({ json: { items: [] } });
     });
@@ -142,7 +142,7 @@ test.describe('external AI rights reviewer role boundaries', () => {
     await expect(page.getByRole('heading', { name: 'External AI rights review' })).toBeVisible();
     await expect(page.getByText('Approved E-Commerce paper')).toBeVisible();
 
-    await page.goto('/staff/generate');
+    await page.goto('/staff/generate?archive=1');
 
     await expect(
       page.getByRole('heading', { name: 'This page is unavailable for your role' }),
@@ -160,15 +160,15 @@ test.describe('external AI rights reviewer role boundaries', () => {
     await mockOverview(page, {
       permissions: { external_authorization: false, generate: true },
     });
-    await page.route('**/api/nicat/question-generation/external-authorizations/', (route) => {
+    await page.route('**/api/nicat/question-generation/external-authorizations', (route) => {
       authorizationReads += 1;
       return route.fulfill({ json: { provider: 'openai', items: [] } });
     });
-    await page.route('**/api/nicat/question-generation/sources/', (route) => {
+    await page.route('**/api/nicat/question-generation/sources', (route) => {
       sourceReads += 1;
       return route.fulfill({ json: { items: [], topics: [], provider: 'mock' } });
     });
-    await page.route('**/api/nicat/question-generation/jobs/', (route) => {
+    await page.route('**/api/nicat/question-generation/jobs', (route) => {
       jobReads += 1;
       return route.fulfill({ json: { items: [] } });
     });
@@ -179,7 +179,7 @@ test.describe('external AI rights reviewer role boundaries', () => {
       page.getByRole('heading', { name: 'This page is unavailable for your role' }),
     ).toBeVisible();
 
-    await page.goto('/staff/generate');
+    await page.goto('/staff/generate?archive=1');
 
     await expect(page.getByRole('heading', { name: 'Earlier generation jobs' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Generate question candidates' })).toBeVisible();
@@ -197,15 +197,15 @@ test.describe('external AI rights reviewer role boundaries', () => {
     await mockOverview(page, {
       permissions: { external_authorization: true, generate: true },
     });
-    await page.route('**/api/nicat/question-generation/external-authorizations/', (route) => {
+    await page.route('**/api/nicat/question-generation/external-authorizations', (route) => {
       authorizationReads += 1;
       return route.fulfill({ json: { provider: 'openai', items: [] } });
     });
-    await page.route('**/api/nicat/question-generation/sources/', (route) => {
+    await page.route('**/api/nicat/question-generation/sources', (route) => {
       sourceReads += 1;
       return route.fulfill({ json: { items: [], topics: [], provider: 'mock' } });
     });
-    await page.route('**/api/nicat/question-generation/jobs/', (route) => {
+    await page.route('**/api/nicat/question-generation/jobs', (route) => {
       jobReads += 1;
       return route.fulfill({ json: { items: [] } });
     });
@@ -214,7 +214,7 @@ test.describe('external AI rights reviewer role boundaries', () => {
 
     await expect(page.getByRole('heading', { name: 'External AI rights review' })).toBeVisible();
 
-    await page.goto('/staff/generate');
+    await page.goto('/staff/generate?archive=1');
 
     await expect(page.getByRole('heading', { name: 'Generate question candidates' })).toBeVisible();
     await expect(page.getByText('No generation jobs yet.')).toBeVisible();
