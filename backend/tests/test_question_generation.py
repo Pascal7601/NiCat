@@ -122,6 +122,48 @@ def test_withdrawal_blocks_queued_generation(verified):
         assert GeneratedQuestionCandidate.objects.filter(job=job).count()==0
 
 @pytest.mark.django_db
+def test_repeated_active_generation_request_does_not_create_duplicate_job(verified):
+    owner, outsider, rights, academic, requester, reviewer, doc, topic, root = verified
+    payload = {
+        'document_id': str(doc.pk),
+        'topic_id': str(topic.pk),
+        'count': 2,
+        'kind': 'mcq',
+        'difficulty': 'medium',
+    }
+    with override_settings(
+        NICAT_QUESTION_GENERATION_ENABLED=True,
+        NICAT_QUESTION_AI_PROVIDER='mock',
+        NICAT_DOCUMENT_PRIVATE_ROOT=root,
+    ):
+        first = client_for(requester).post(BASE+'jobs/', payload, format='json')
+        assert first.status_code == 201, first.data
+
+        duplicate = client_for(requester).post(BASE+'jobs/', payload, format='json')
+        assert duplicate.status_code == 409, duplicate.data
+        assert 'already queued or running' in duplicate.data['message']
+        assert QuestionGenerationJob.objects.filter(
+            document=doc,
+            topic=topic,
+            state__in=(QuestionGenerationJob.State.QUEUED, QuestionGenerationJob.State.RUNNING),
+        ).count() == 1
+
+        # A different topic is a separate, intentional generation request.
+        other_topic = Topic.objects.create(unit=doc.unit, title='Colour Theory')
+        separate = client_for(requester).post(
+            BASE+'jobs/',
+            {**payload, 'topic_id': str(other_topic.pk)},
+            format='json',
+        )
+        assert separate.status_code == 201, separate.data
+        assert QuestionGenerationJob.objects.filter(
+            document=doc,
+            state__in=(QuestionGenerationJob.State.QUEUED, QuestionGenerationJob.State.RUNNING),
+        ).count() == 2
+
+
+@pytest.mark.django_db
+@pytest.mark.django_db
 def test_external_authorization_only_reviewer_gets_minimal_eligible_document_list(verified):
     owner, outsider, rights, academic, requester, reviewer, doc, topic, root = verified
     cfg = dict(
@@ -181,4 +223,3 @@ def test_external_authorization_only_reviewer_gets_minimal_eligible_document_lis
         assert after_item['external_authorized'] is False
         assert after_item['can_authorize'] is True
         assert after_item['can_revoke'] is False
-
