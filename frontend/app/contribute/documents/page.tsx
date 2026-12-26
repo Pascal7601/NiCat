@@ -27,6 +27,7 @@ type Programme = { id: string; name: string; university: string };
 type Unit = { id: string; title: string };
 type OldNote = { id: string; title: string; unit_title: string; state: string };
 const MAX_BYTES = 8 * 1024 * 1024;
+const UNLISTED_UNIT = '__unlisted__';
 
 function statusClass(state: string): string {
   if (state === 'published' || state === 'approved_for_questions') return styles.stateApproved;
@@ -58,6 +59,10 @@ export default function DocumentContributePage() {
   const [units, setUnits] = useState<Unit[]>([]);
   const [programme, setProgramme] = useState('');
   const [unit, setUnit] = useState('');
+  const [suggestedUnitTitle, setSuggestedUnitTitle] = useState('');
+  const [suggestedUnitCode, setSuggestedUnitCode] = useState('');
+  const [yearNumber, setYearNumber] = useState('');
+  const [semesterNumber, setSemesterNumber] = useState('');
   const [provider, setProvider] = useState('');
   const [title, setTitle] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -68,6 +73,8 @@ export default function DocumentContributePage() {
   const own = kind === 'original_notes';
   const providerName =
     provider === 'gemini' ? 'Google Gemini' : provider === 'openai' ? 'OpenAI' : 'local preview';
+  const needsUnitMapping = unit === UNLISTED_UNIT;
+  const sendsToProvider = Boolean(provider && !needsUnitMapping);
   const [generate, setGenerate] = useState(false);
   const [items, setItems] = useState<DocumentItem[]>([]);
   const [busy, setBusy] = useState(false);
@@ -105,11 +112,7 @@ export default function DocumentContributePage() {
         if (!active) return;
         setProgrammes(data.items);
         setProvider(data.ai_provider);
-        if (!data.ai_provider)
-          setError(
-            'Question preparation is currently unavailable. You can still view your submissions.',
-          );
-        else if (!data.items.length)
+        if (!data.items.length)
           setError('No programmes have been added yet. Ask staff to set up your programme.');
       })
       .catch(() => {
@@ -126,6 +129,10 @@ export default function DocumentContributePage() {
   useEffect(() => {
     setUnits([]);
     setUnit('');
+    setSuggestedUnitTitle('');
+    setSuggestedUnitCode('');
+    setYearNumber('');
+    setSemesterNumber('');
     if (!programme) {
       setUnitLoading(false);
       return;
@@ -193,27 +200,42 @@ export default function DocumentContributePage() {
       const upload = paste
         ? new File([notes.trim()], 'Revision notes.txt', { type: 'text/plain' })
         : file;
+      const validUnitSelection = needsUnitMapping
+        ? suggestedUnitTitle.trim().length >= 4
+        : Boolean(unit);
       if (
         !upload ||
         !programme ||
-        !unit ||
-        !provider ||
+        !validUnitSelection ||
         !generate ||
         (paste && notes.trim().length < 100)
       ) {
-        throw new Error('Select a programme and document, then authorize question drafting.');
+        throw new Error(
+          needsUnitMapping
+            ? 'Enter the missing unit name and authorize question drafting.'
+            : 'Select a programme and unit, then authorize question drafting.',
+        );
       }
       const body = new FormData();
       const fields: Record<string, string> = {
         programme_id: programme,
-        unit_id: unit,
+        ...(needsUnitMapping
+          ? {
+              suggested_unit_title: suggestedUnitTitle.trim(),
+              ...(suggestedUnitCode.trim()
+                ? { suggested_unit_code: suggestedUnitCode.trim() }
+                : {}),
+              ...(yearNumber ? { year_number: yearNumber } : {}),
+              ...(semesterNumber ? { semester_number: semesterNumber } : {}),
+            }
+          : { unit_id: unit }),
         title: title.trim() || (upload.name.length >= 5 ? upload.name.slice(0, 180) : 'Study material'),
         document_type: kind,
         rights_basis: own ? 'own_work' : rightsBasis,
         rights_evidence: own ? '' : rightsEvidence,
         author_or_owner: own ? 'Uploader' : owner,
         permit_question_generation: String(generate),
-        ai_consent_provider: provider,
+        ...(sendsToProvider ? { ai_consent_provider: provider } : {}),
       };
       for (const [key, value] of Object.entries(fields)) {
         if (value) body.append(key, value);
@@ -236,10 +258,21 @@ export default function DocumentContributePage() {
               : String(Object.values(obj).flat()[0] ?? 'Upload failed'),
         );
       }
-      setNotice('Material received. We will scan it and prepare questions for one reviewer.');
+      setNotice(
+        needsUnitMapping
+          ? `Material received. We will scan it and ask academic staff to verify ${suggestedUnitTitle.trim()} before rights and academic review. It will not be sent to an AI provider automatically.`
+          : sendsToProvider
+            ? 'Material received. We will scan it and prepare questions for review.'
+            : 'Material received. It will be scanned and sent for staff rights and academic review before an authorized staff member can request question drafting. It will not be sent to an AI provider automatically.',
+      );
       setNotes('');
       setFile(null);
       setTitle('');
+      setUnit('');
+      setSuggestedUnitTitle('');
+      setSuggestedUnitCode('');
+      setYearNumber('');
+      setSemesterNumber('');
       setGenerate(false);
       setOwner('');
       setRightsEvidence('');
@@ -286,7 +319,7 @@ export default function DocumentContributePage() {
         <Heading
           eyebrow="NICAT · ACADEMIC CONTRIBUTIONS"
           title="Share study material"
-          subtitle="Upload a file or paste text. AI prepares questions and one reviewer checks them before publication."
+          subtitle="Upload a file or paste text. Choose a listed unit or suggest a missing one; material stays private and is reviewed before questions are published."
         />
 
         {!canUpload && (
@@ -318,7 +351,7 @@ export default function DocumentContributePage() {
             Loading programmes…
           </p>
         )}
-        {canUpload && !loading && !!provider && programmes.length > 0 && (
+        {canUpload && !loading && programmes.length > 0 && (
           <div className={styles.workspace}>
             <form className={styles.formColumn} onSubmit={(event) => void submit(event)}>
               <section className={styles.sectionCard}>
@@ -351,14 +384,14 @@ export default function DocumentContributePage() {
                   </div>
                   <div className={styles.field}>
                     <label htmlFor="nicat-unit">
-                      Unit <span className={styles.required}>*</span>
+                      Unit / course <span className={styles.required}>*</span>
                     </label>
                     <select
                       id="nicat-unit"
                       required
                       value={unit}
                       onChange={(e) => setUnit(e.target.value)}
-                      disabled={!programme || unitLoading || !units.length}
+                      disabled={!programme || unitLoading}
                     >
                       <option value="">
                         {!programme
@@ -366,7 +399,7 @@ export default function DocumentContributePage() {
                           : unitLoading
                             ? 'Loading units…'
                             : !units.length
-                              ? 'No units mapped to this programme'
+                              ? 'No units mapped yet — request one below'
                               : 'Choose a unit'}
                       </option>
                       {units.map((u) => (
@@ -374,9 +407,65 @@ export default function DocumentContributePage() {
                           {u.title}
                         </option>
                       ))}
+                      <option value={UNLISTED_UNIT}>My unit / course is not listed</option>
                     </select>
                   </div>
                 </div>
+                {needsUnitMapping && (
+                  <div className={styles.fields}>
+                    <div className={styles.field}>
+                      <label htmlFor="nicat-suggested-unit">
+                        Unit / course name <span className={styles.required}>*</span>
+                      </label>
+                      <input
+                        id="nicat-suggested-unit"
+                        required
+                        minLength={4}
+                        maxLength={200}
+                        value={suggestedUnitTitle}
+                        onChange={(e) => setSuggestedUnitTitle(e.target.value)}
+                        placeholder="e.g. Object-Oriented Programming"
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label htmlFor="nicat-suggested-code">Unit code <span className={styles.optional}>Optional</span></label>
+                      <input
+                        id="nicat-suggested-code"
+                        maxLength={50}
+                        value={suggestedUnitCode}
+                        onChange={(e) => setSuggestedUnitCode(e.target.value)}
+                        placeholder="e.g. BBIT 2104"
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label htmlFor="nicat-year">Year of study <span className={styles.optional}>Optional</span></label>
+                      <input
+                        id="nicat-year"
+                        type="number"
+                        min={1}
+                        max={8}
+                        step={1}
+                        value={yearNumber}
+                        onChange={(e) => setYearNumber(e.target.value)}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label htmlFor="nicat-semester">Semester <span className={styles.optional}>Optional</span></label>
+                      <input
+                        id="nicat-semester"
+                        type="number"
+                        min={1}
+                        max={4}
+                        step={1}
+                        value={semesterNumber}
+                        onChange={(e) => setSemesterNumber(e.target.value)}
+                      />
+                    </div>
+                    <p className={styles.fieldHint}>
+                      This is a suggestion, not an official catalogue entry. Academic staff must verify the unit and its curriculum placement before the document can proceed to review.
+                    </p>
+                  </div>
+                )}
               </section>
 
               <section className={styles.sectionCard}>
@@ -559,14 +648,20 @@ export default function DocumentContributePage() {
                     />
                     <span>
                       <strong>
-                        {own
-                          ? 'I wrote these notes.'
-                          : 'I have permission to share and reuse this material.'}
+                        {!sendsToProvider
+                          ? own
+                            ? 'I wrote these notes and authorize NiCat to use them for question drafting after review.'
+                            : 'I have permission to share and reuse this material for question drafting.'
+                          : own
+                            ? 'I wrote these notes.'
+                            : 'I have permission to share and reuse this material.'}
                       </strong>
                       <small>
-                        {provider === 'mock'
-                          ? 'This is a local test. Questions cannot be published.'
-                          : `I authorise NiCat to send extracted text to ${providerName} to prepare questions and to publish reviewed questions from this material.`}
+                        {!sendsToProvider
+                          ? 'This submission stays private and will not be sent to an AI provider automatically. Staff must verify the unit (if missing), review rights and academic suitability, and separately authorize any later AI processing.'
+                          : provider === 'mock'
+                            ? 'This is a local test. Questions cannot be published.'
+                            : `I authorise NiCat to send extracted text to ${providerName} to prepare questions and to publish reviewed questions from this material.`}
                       </small>
                     </span>
                   </label>
@@ -582,9 +677,8 @@ export default function DocumentContributePage() {
                       busy ||
                       (paste ? notes.trim().length < 100 : !file) ||
                       !programme ||
-                      !unit ||
-                      !generate ||
-                      !provider
+                      (needsUnitMapping ? suggestedUnitTitle.trim().length < 4 : !unit) ||
+                      !generate
                     }
                   >
                     {busy ? 'Submitting…' : paste ? 'Submit text' : 'Upload document'}
@@ -611,20 +705,22 @@ export default function DocumentContributePage() {
                   <li>
                     <span>2</span>
                     <div>
-                      <strong>Question preparation</strong>
+                      <strong>{sendsToProvider ? 'Question preparation' : 'Staff review and preparation'}</strong>
                       <p>
-                        After a file scan, {providerName} extracts up to 40 questions from a past paper
-                        or prepares up to five from notes.
+                        {sendsToProvider
+                          ? `After a file scan, ${providerName} prepares question drafts from the material.`
+                          : 'After scanning, staff verify the unit, rights and academic suitability. An authorized staff member can request source-grounded question drafts after approval.'}
                       </p>
                     </div>
                   </li>
                   <li>
                     <span>3</span>
                     <div>
-                      <strong>One review</strong>
+                      <strong>{sendsToProvider ? 'Question review' : 'Independent review'}</strong>
                       <p>
-                        A reviewer checks each question and its answer. Approved questions go straight
-                        to the question bank.
+                        {sendsToProvider
+                          ? 'A reviewer checks each question and its answer before it can enter the question bank.'
+                          : 'Rights and academic reviews happen before question drafting. Generated questions are then checked separately before publication.'}
                       </p>
                     </div>
                   </li>

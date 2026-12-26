@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import {
     BookOpenCheck,
     BookMarked,
+    FileUp,
     ClipboardCheck,
     ListChecks,
     GraduationCap,
@@ -37,6 +38,12 @@ const staffLinks = [
         label: "Question bank",
         icon: ListChecks,
         permission: "questions",
+    },
+    {
+        href: "/staff/documents",
+        label: "Document intake",
+        icon: FileUp,
+        permission: "documents",
     },
     {
         href: "/staff/sources",
@@ -76,7 +83,7 @@ export default function StaffFrame({
     const pathname = usePathname();
     const [expanded, setExpanded] = useState(false);
     const { permissions, tools } = useOverview();
-    const archived = ["/staff/documents", "/staff/past-papers", "/staff/contributions", "/staff/generate"].includes(pathname);
+    const archived = ["/staff/past-papers", "/staff/contributions", "/staff/generate"].includes(pathname);
 
     return (
         <div className="app-frame staff-workspace">

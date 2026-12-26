@@ -5,6 +5,7 @@ import {
   ArrowRight,
   BookOpen,
   ClipboardCheck,
+  FileUp,
   LibraryBig,
   MessagesSquare,
   Sparkles,
@@ -13,6 +14,15 @@ import StaffFrame from '@/components/staff/StaffFrame';
 import { useOverview } from '@/components/staff/StaffAccessGate';
 
 const queues = [
+  {
+    key: 'documents',
+    count: 'documents_pending',
+    label: 'Awaiting staff action',
+    title: 'Document intake',
+    path: '/staff/documents',
+    icon: FileUp,
+    text: 'Verify missing unit mappings and review private student submissions.',
+  },
   {
     key: 'questions',
     count: 'published',
@@ -70,7 +80,6 @@ const queues = [
 ] as const;
 
 const earlier = [
-  ['documents', 'Documents', 'documents'],
   ['past_papers', 'Past papers', 'past-papers'],
   ['generate', 'Generation history', 'generate'],
   ['contributions', 'Pasted notes', 'contributions'],
@@ -141,8 +150,8 @@ export default function StaffHome() {
       )}
       {!!history.length && (
         <details className="card archive">
-          <summary>Earlier submissions</summary>
-          <p>Work submitted before the single-review process keeps its original permissions.</p>
+          <summary>Archived workflows</summary>
+          <p>Earlier past-paper, generation and pasted-note workflows remain available for reference.</p>
           <div className="row wrap">
             {history.map(([key, title, path]) => (
               <Link className="button ghost" key={key} href={'/staff/' + path + '?archive=1'}>

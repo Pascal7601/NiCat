@@ -186,6 +186,11 @@ def overview(request):
         counts["contributions_pending"] = Contribution.objects.filter(state=Contribution.State.PENDING).count()
     if permissions["followups"]:
         counts["followups_pending"] = TutorFollowUp.objects.filter(state=TutorFollowUp.State.DRAFT).count()
+    if permissions["documents"]:
+        counts["documents_pending"] = DocumentSubmission.objects.filter(ai_consent_provider="").exclude(
+            state__in=(DocumentSubmission.State.APPROVED, DocumentSubmission.State.REJECTED,
+                       DocumentSubmission.State.WITHDRAWN)
+        ).count()
     # Older submissions never gain AI consent by appearing in this workspace.
     old = DocumentSubmission.objects.filter(ai_consent_provider="")
     archive = {
