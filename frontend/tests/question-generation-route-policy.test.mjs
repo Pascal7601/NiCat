@@ -6,6 +6,8 @@ test('Sprint 14 explicitly permits narrow staff generation endpoints',()=>{
   for(const path of ['/question-generation/inbox/','/question-generation/sources/','/question-generation/jobs/',`/question-generation/jobs/${U}/`]){
     assert.equal(permitted('GET',path),true,path);
   }
+  assert.equal(permitted('GET','/question-generation/external-authorizations/'),true);
+  assert.equal(permitted('POST','/question-generation/external-authorizations/'),true);
   for(const path of ['/question-generation/jobs/',`/question-generation/candidates/${U}/edit/`,
                      `/question-generation/candidates/${U}/action/`,'/question-generation/external-authorizations/']){
     assert.equal(permitted('POST',path),true,path);
