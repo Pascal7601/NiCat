@@ -153,6 +153,18 @@ def queue_job(*, document_id, topic_id, count, kind, difficulty, actor):
     if not valid_source(doc):
         raise GenerationConflict('Upload must pass scanning, mapping, rights and academic review')
     topic = Topic.objects.get(pk=topic_id, unit_id=doc.unit_id)
+    # The document row is locked above, so requests for the same document are
+    # serialized while we check and create the active job. One active job per
+    # document/topic prevents retries or duplicate POSTs from double-generating.
+    active_job = QuestionGenerationJob.objects.filter(
+        document=doc,
+        topic=topic,
+        state__in=(QuestionGenerationJob.State.QUEUED, QuestionGenerationJob.State.RUNNING),
+    ).only("pk").first()
+    if active_job is not None:
+        raise GenerationConflict(
+            "A generation job for this document and topic is already queued or running. Refresh the job list."
+        )
     if not 1 <= count <= 5:
         raise GenerationConflict('Choose 1–5 questions per job')
     if kind not in QuestionGenerationJob.Kind.values or difficulty not in ('easy','medium','hard','mixed'):
