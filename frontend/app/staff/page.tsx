@@ -8,6 +8,7 @@ import {
   FileUp,
   LibraryBig,
   MessagesSquare,
+  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import StaffFrame from '@/components/staff/StaffFrame';
@@ -22,6 +23,15 @@ const queues = [
     path: '/staff/documents',
     icon: FileUp,
     text: 'Verify missing unit mappings and review private student submissions.',
+  },
+  {
+    key: 'external_authorization',
+    count: 'external_authorization_pending',
+    label: 'Documents awaiting vendor rights review',
+    title: 'External AI rights',
+    path: '/staff/external-authorizations',
+    icon: ShieldCheck,
+    text: 'Authorize or revoke external processing for approved documents without opening generation jobs.',
   },
   {
     key: 'questions',
