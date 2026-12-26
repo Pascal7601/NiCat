@@ -162,3 +162,23 @@ def test_external_authorization_only_reviewer_gets_minimal_eligible_document_lis
         assert authorized.status_code == 200, authorized.data
         assert authorized.data['authorized'] is True
 
+        active = client_for(rights).get(BASE+'external-authorizations/')
+        active_item = active.data['items'][0]
+        assert active_item['external_authorized'] is True
+        assert active_item['can_authorize'] is False
+        assert active_item['can_revoke'] is True
+
+        revoked = client_for(rights).post(BASE+'external-authorizations/', {
+            'document_id': str(doc.pk),
+            'rationale': 'Revoke the prior approval after reviewing the changed vendor processing scope.',
+            'revoke': True,
+        }, format='json')
+        assert revoked.status_code == 200, revoked.data
+        assert revoked.data['authorized'] is False
+
+        after_revoke = client_for(rights).get(BASE+'external-authorizations/')
+        after_item = after_revoke.data['items'][0]
+        assert after_item['external_authorized'] is False
+        assert after_item['can_authorize'] is True
+        assert after_item['can_revoke'] is False
+
