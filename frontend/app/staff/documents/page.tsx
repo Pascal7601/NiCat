@@ -181,8 +181,8 @@ export default function StaffDocumentsPage() {
     }
     return (
         <StaffFrame
-            title="Earlier document submissions"
-            description="This archive is for material submitted under the previous review process."
+            title="Document intake"
+            description="Resolve missing unit mappings and review private student submissions before they can proceed to question drafting."
         >
             {error && (
                 <p role="alert" style={{ color: "var(--danger,crimson)" }}>
