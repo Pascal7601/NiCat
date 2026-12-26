@@ -412,6 +412,14 @@ def test_unlisted_upload_progress_review_import_and_student_practice(intake, mon
         assert candidate_row["state"] == GeneratedQuestionCandidate.State.DRAFT
         assert candidate_row["requires_import"] is True
 
+        # A publisher without review permission cannot inspect unreviewed drafts
+        # or access the generation-job detail API.
+        publisher_inbox_before = client_for(publisher).get(BASE + "inbox/")
+        assert publisher_inbox_before.status_code == 200, publisher_inbox_before.data
+        assert publisher_inbox_before.data["items"] == []
+        assert publisher_inbox_before.data["total"] == 0
+        assert client_for(publisher).get(BASE + "jobs/").status_code == 403
+
         candidate_id = candidate_row["id"]
         approved = client_for(reviewer).post(
             BASE + f"candidates/{candidate_id}/action/",
@@ -437,6 +445,7 @@ def test_unlisted_upload_progress_review_import_and_student_practice(intake, mon
         assert overview.data["permissions"]["generate"] is False
         assert overview.data["tools"]["question_generation_review"] is False
         assert overview.data["tools"]["question_generation_import"] is True
+        assert overview.data["counts"]["questions_pending"] == 1
 
         publisher_inbox = client_for(publisher).get(BASE + "inbox/")
         assert publisher_inbox.status_code == 200, publisher_inbox.data

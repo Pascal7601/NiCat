@@ -40,10 +40,11 @@ def gate():
 def staff_reader(user):
     if not user.is_authenticated or not user.is_active or not user.is_staff:
         raise PermissionDenied('Staff only')
-    if not (user.has_perm('question_generation.request_question_generation') or
-            user.has_perm('question_generation.review_question_candidate') or
-            user.has_perm('question_generation.import_question_candidate')):
-        raise PermissionDenied('Question-generation reviewer permission required')
+    if not (
+        user.has_perm("question_generation.request_question_generation")
+        or user.has_perm("question_generation.review_question_candidate")
+    ):
+        raise PermissionDenied("Question-generation reviewer permission required")
 
 
 @documented(description="List pending generated-question candidates for the authorized reviewer, with minimal source and review metadata.", request=None, responses={200: schema_serializer("QuestionGenerationInbox", {
@@ -61,7 +62,8 @@ def inbox(request, page=1):
         return off
     if not settings.NICAT_DOCUMENT_INTAKE_ENABLED:
         return Response({"code": "disabled"}, status=404)
-    if request.user.has_perm("question_generation.review_question_candidate"):
+    reviewer_access = request.user.has_perm("question_generation.review_question_candidate")
+    if reviewer_access:
         require_staff(request.user, "question_generation.review_question_candidate")
     else:
         for permission in (
@@ -71,7 +73,15 @@ def inbox(request, page=1):
             "questions.change_questionrevision",
         ):
             require_staff(request.user, permission)
-    drafts = pending_uploads(request.user).select_related("job__document__unit")
+    drafts = pending_uploads(request.user)
+    if not reviewer_access:
+        # A publisher sees only approved candidates that are ready for import.
+        drafts = drafts.filter(
+            state=GeneratedQuestionCandidate.State.APPROVED,
+            job__document__state=DocumentSubmission.State.APPROVED,
+            job__document__ai_consent_provider="",
+        )
+    drafts = drafts.select_related("job__document__unit")
     items = []
     # When the last card on a page is decided, return the preceding page.
     batch = Paginator(drafts, 20).get_page(page)
