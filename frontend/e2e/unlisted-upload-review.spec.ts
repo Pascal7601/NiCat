@@ -81,6 +81,7 @@ async function mockStaffApi(
   options: { review: boolean; publish: boolean; state: 'draft' | 'approved' },
 ) {
   let state = options.state;
+  let imported = false;
   let inboxReads = 0;
   const actions: Array<Record<string, unknown>> = [];
 
@@ -89,9 +90,11 @@ async function mockStaffApi(
   );
   await page.route('**/api/nicat/question-generation/inbox', (route) => {
     inboxReads += 1;
-    return route.fulfill({ json: state === 'approved' && options.state === 'approved'
-      ? inbox('approved')
-      : inbox(state) });
+    return route.fulfill({
+      json: imported
+        ? { ...inbox(state), items: [], total: 0 }
+        : inbox(state),
+    });
   });
   await page.route(
     `**/api/nicat/question-generation/candidates/${candidateId}/action`,
@@ -99,7 +102,10 @@ async function mockStaffApi(
       const body = route.request().postDataJSON() as Record<string, unknown>;
       actions.push(body);
       if (body.action === 'approve') state = 'approved';
-      if (body.action === 'import') state = 'approved';
+      if (body.action === 'import') {
+        state = 'approved';
+        imported = true;
+      }
       await route.fulfill({
         status: 200,
         json: body.action === 'import'
