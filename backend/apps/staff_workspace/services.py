@@ -36,6 +36,8 @@ def workspace_permissions(user):
         "documents": settings.NICAT_DOCUMENT_INTAKE_ENABLED and any(has("document_intake." + code)
             for code in ("review_document_rights", "review_document_academic", "map_document_units")),
         "generate": settings.NICAT_QUESTION_GENERATION_ENABLED and has("question_generation.request_question_generation"),
+        "external_authorization": settings.NICAT_QUESTION_GENERATION_ENABLED
+                                  and has("question_generation.approve_external_question_ai"),
         "past_papers": settings.NICAT_PAST_PAPERS_ENABLED and any(has(code) for code in (
             "past_papers.extract_paper_questions", "past_papers.verify_paper_questions",
             "past_papers.request_paper_variations", "past_papers.review_paper_variations",
