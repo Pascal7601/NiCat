@@ -19,7 +19,8 @@ export type StaffPermissions = Record<
   | 'marking'
   | 'documents'
   | 'generate'
-  | 'past_papers',
+  | 'past_papers'
+  | 'external_authorization',
   boolean
 >;
 type Overview = {
@@ -42,6 +43,7 @@ const destinations: Record<string, keyof StaffPermissions> = {
   '/staff/documents': 'documents',
   '/staff/generate': 'generate',
   '/staff/past-papers': 'past_papers',
+  '/staff/external-authorizations': 'external_authorization',
 };
 const StaffContext = createContext<Overview | null>(null);
 export function useOverview() {
