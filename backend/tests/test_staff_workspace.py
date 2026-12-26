@@ -163,6 +163,7 @@ def test_permissions_limit_overview_counts(users):
     with override_settings(NICAT_STAFF_WORKSPACE_ENABLED=True):
         data = as_user(editor).get(f"{BASE}/overview/")
         assert data.status_code == 200
+        assert data.data["current_user_id"] == str(editor.pk)
         assert data.data["permissions"]["sources"] is True
         assert "contributions_pending" not in data.data["counts"]
 
