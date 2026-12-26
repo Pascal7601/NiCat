@@ -812,6 +812,11 @@ export default function DocumentContributePage() {
                           <small style={{ overflowWrap: 'anywhere' }}>Upload reference {d.id}</small>
                         )}
                         {d.question_counts && <span className={styles.scanText}>{progress(d)}</span>}
+                        {d.state === 'rejected' && d.rejection_reason && (
+                          <p className="muted tiny" style={{ marginTop: 8 }}>
+                            Staff feedback: {d.rejection_reason}
+                          </p>
+                        )}
                         {d.possible_duplicate && (
                           <span className={styles.duplicateText}>
                             <AlertCircle size={13} /> Possible duplicate
