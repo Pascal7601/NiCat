@@ -64,13 +64,13 @@ def inbox(request, page=1):
     if request.user.has_perm("question_generation.review_question_candidate"):
         require_staff(request.user, "question_generation.review_question_candidate")
     else:
-        require_staff(
-            request.user,
+        for permission in (
             "question_generation.import_question_candidate",
             "questions.add_question",
             "questions.add_questionrevision",
             "questions.change_questionrevision",
-        )
+        ):
+            require_staff(request.user, permission)
     drafts = pending_uploads(request.user).select_related("job__document__unit")
     items = []
     # When the last card on a page is decided, return the preceding page.
