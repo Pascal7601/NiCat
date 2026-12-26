@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from apps.academics.models import Programme, Unit
 
-from .models import DocumentReviewEvent, DocumentSubmission
+from .models import DocumentSubmission
 from .services import upload_provider
 
 
