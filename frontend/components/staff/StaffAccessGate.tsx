@@ -100,7 +100,9 @@ export default function StaffAccessGate({ children }: { children: ReactNode }) {
     const key = destinations[pathname];
     const { permissions, tools } = overview;
     const inactive =
-      (key === 'tutor' && !tools.tutor_enabled) || (key === 'followups' && !tools.followups_enabled);
+      (key === 'past_papers' && !tools.past_papers_enabled) ||
+      (key === 'tutor' && !tools.tutor_enabled) ||
+      (key === 'followups' && !tools.followups_enabled);
     if (key && (!permissions[key] || inactive)) {
       return (
         <main className="auth-shell">
