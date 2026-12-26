@@ -13,6 +13,7 @@ export type DocumentItem = {
   question_counts?: { total: number; pending: number; published: number; declined: number } | null;
   possible_duplicate: boolean;
   created_at: string;
+  rejection_reason?: string | null;
 };
 
 const labels: Record<string, string> = {
