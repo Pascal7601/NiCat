@@ -4,6 +4,8 @@ from django.db import transaction
 from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
+
+from apps.common.openapi import documented, schema_serializer
 from rest_framework.response import Response
 
 from apps.exams.models import ExamQuestion, ExamTemplate, ExamVersion
@@ -45,6 +47,7 @@ def usable(revision):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_exam_units_list", description="List units that contain published, usable question revisions available for exam assembly.", request=None, responses={200: schema_serializer("StaffExamUnit", {"id": serializers.UUIDField(), "title": serializers.CharField()}, many=True)})
 def units(request):
     denied = _guard(request, *EXAM_PERMISSIONS)
     if denied is not None:
@@ -57,6 +60,7 @@ def units(request):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_exam_unit_questions", description="List usable published question revisions for one unit without exposing answer keys or rubrics.", request=None, responses={200: schema_serializer("StaffExamQuestion", {"id": serializers.UUIDField(), "topic": serializers.CharField(), "prompt": serializers.CharField(), "marks": serializers.CharField(), "kind": serializers.CharField(), "options": serializers.ListField(child=serializers.CharField())}, many=True)})
 def questions(request, unit_id):
     denied = _guard(request, *EXAM_PERMISSIONS)
     if denied is not None:
@@ -91,6 +95,7 @@ def assemble(*, unit_id, title, revision_ids, duration_minutes, **settings):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_exam_publish", description="Create and publish an exam version from distinct, currently published question revisions.", request=ExamDraft, responses={201: ExamListSerializer})
 def publish(request):
     denied = _guard(request, *EXAM_PERMISSIONS)
     if denied is not None:

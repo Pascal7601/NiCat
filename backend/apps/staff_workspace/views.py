@@ -7,9 +7,12 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+
+from apps.common.openapi import documented, documented_methods, schema_serializer
 
 from apps.academics.models import Topic, Unit
 from apps.attempts.models import GradeItem
@@ -148,6 +151,7 @@ def _followup_payload(x):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_overview_retrieve", description="Return staff workspace permissions, tool availability, queue counts, and archive flags for the authenticated staff member.", request=None, responses={200: schema_serializer("StaffWorkspaceOverview", {"current_user_id": serializers.UUIDField(), "permissions": serializers.JSONField(), "counts": serializers.JSONField(), "tools": serializers.JSONField(), "archive": serializers.JSONField()})})
 def overview(request):
     refused = _guard(request)
     if refused is not None:
@@ -239,6 +243,7 @@ def overview(request):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_source_units_list", description="List catalogue units available when adding a source document in the staff workspace.", request=None, responses={200: schema_serializer("StaffSourceUnitList", {"items": schema_serializer("StaffSourceUnit", {"id": serializers.UUIDField(), "title": serializers.CharField()}, many=True)})})
 def source_units(request):
     refused = _guard(request, "resources.view_sourcedocument")
     if refused is not None:
@@ -249,6 +254,10 @@ def source_units(request):
 
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
+@documented_methods(
+    get={"operation_id": "staff_source_documents_list", "description": "List source documents and their rights status for permitted staff.", "request": None, "responses": {200: schema_serializer("StaffSourceDocumentList", {"items": serializers.ListField(child=serializers.JSONField())})}},
+    post={"operation_id": "staff_source_document_create", "description": "Create a source-document record with its unit, source type, and reference metadata.", "request": DocumentCreateSerializer, "responses": {201: schema_serializer("StaffSourceDocumentCreated", {"id": serializers.UUIDField(), "rights_status": serializers.CharField()})}},
+)
 def documents(request):
     refused = _guard(request, "resources.view_sourcedocument" if request.method == "GET" else "resources.add_sourcedocument")
     if refused is not None:
@@ -275,6 +284,7 @@ def documents(request):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_source_document_rights_update", description="Record a staff rights decision for a source document.", request=RightsDecisionSerializer, responses={200: schema_serializer("StaffSourceDocumentRightsResult", {"id": serializers.UUIDField(), "rights_status": serializers.CharField()})})
 def document_rights(request, document_id):
     refused = _guard(request, "staff_workspace.review_source_rights", "resources.change_sourcedocument")
     if refused is not None:
@@ -294,6 +304,10 @@ def document_rights(request, document_id):
 
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
+@documented_methods(
+    get={"operation_id": "staff_source_references_list", "description": "List source references available to authorized staff.", "request": None, "responses": {200: schema_serializer("StaffSourceReferenceList", {"items": serializers.ListField(child=serializers.JSONField())})}},
+    post={"operation_id": "staff_source_reference_create", "description": "Create a page or section reference for an existing source document.", "request": ReferenceCreateSerializer, "responses": {201: schema_serializer("StaffSourceReferenceCreated", {"id": serializers.UUIDField()})}},
+)
 def references(request):
     refused = _guard(request, "resources.view_sourcereference" if request.method == "GET" else "resources.add_sourcereference")
     if refused is not None:
@@ -315,6 +329,7 @@ def references(request):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_source_topics_list", description="List topics available for source excerpts, including their unit identifiers.", request=None, responses={200: schema_serializer("StaffSourceTopicList", {"items": schema_serializer("StaffSourceTopic", {"id": serializers.UUIDField(), "title": serializers.CharField(), "unit_id": serializers.UUIDField()}, many=True)})})
 def topics(request):
     refused = _guard(request, "study_tutor.view_sourceexcerpt")
     if refused is not None:
@@ -326,6 +341,10 @@ def topics(request):
 
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
+@documented_methods(
+    get={"operation_id": "staff_sources_excerpts_list", "description": "List source excerpts and their approval state for permitted staff.", "request": None, "responses": {200: schema_serializer("StaffSourceExcerptList", {"items": serializers.ListField(child=serializers.JSONField())})}},
+    post={"operation_id": "staff_sources_excerpts_create", "description": "Create a source excerpt linked to a verified source reference and topic.", "request": ExcerptCreateSerializer, "responses": {201: schema_serializer("StaffSourceExcerptCreated", {"id": serializers.UUIDField(), "state": serializers.CharField()})}},
+)
 def excerpts(request):
     refused = _guard(request, "study_tutor.view_sourceexcerpt" if request.method == "GET" else "study_tutor.add_sourceexcerpt")
     if refused is not None:
@@ -348,6 +367,10 @@ def excerpts(request):
 
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
+@documented_methods(
+    get={"operation_id": "staff_source_excerpt_detail", "description": "Retrieve one source excerpt with its linked document and rights status.", "request": None, "responses": {200: schema_serializer("StaffSourceExcerptDetail", {"id": serializers.UUIDField(), "state": serializers.CharField(), "topic_id": serializers.UUIDField(), "topic": serializers.CharField(), "reference_id": serializers.UUIDField(), "document_id": serializers.UUIDField(), "document": serializers.CharField(), "rights_status": serializers.CharField(), "text": serializers.CharField(), "approved_by": serializers.UUIDField(allow_null=True)})}},
+    post={"operation_id": "staff_source_excerpt_update", "description": "Update the text of a draft source excerpt without changing its linked topic or reference.", "request": ExcerptCreateSerializer, "responses": {200: schema_serializer("StaffSourceExcerptUpdated", {"id": serializers.UUIDField(), "state": serializers.CharField()})}},
+)
 def excerpt_detail(request, excerpt_id):
     refused = _guard(request, "study_tutor.view_sourceexcerpt" if request.method == "GET" else "study_tutor.change_sourceexcerpt")
     if refused is not None:
@@ -379,6 +402,7 @@ def excerpt_detail(request, excerpt_id):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_source_excerpt_action", description="Approve or withdraw a source excerpt through the existing staff authorization service.", request=ActionSerializer, responses={200: schema_serializer("StaffSourceExcerptActionResult", {"id": serializers.UUIDField(), "state": serializers.CharField()})})
 def excerpt_action(request, excerpt_id):
     refused = _guard(request, "study_tutor.approve_tutor_content")
     if refused is not None:
@@ -398,6 +422,7 @@ def excerpt_action(request, excerpt_id):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_tutor_list", description="List staff-visible tutor explanations filtered by their optional workflow state.", request=None, responses={200: schema_serializer("StaffTutorExplanationList", {"items": serializers.ListField(child=serializers.JSONField())})})
 def tutor_list(request):
     refused = _guard(request, "study_tutor.view_tutorexplanation")
     if refused is not None:
@@ -411,6 +436,7 @@ def tutor_list(request):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_tutor_generate", description="Generate a private tutor explanation draft for a question revision; publication remains a separate reviewed action.", request=schema_serializer("StaffTutorGenerateRequest", {"revision_id": serializers.UUIDField()}), responses={200: schema_serializer("StaffTutorDraftGenerated", {"id": serializers.UUIDField(), "state": serializers.CharField(), "version": serializers.IntegerField()}), 201: schema_serializer("StaffTutorDraftCreated", {"id": serializers.UUIDField(), "state": serializers.CharField(), "version": serializers.IntegerField()})})
 def tutor_generate(request):
     refused = _guard(request, "study_tutor.approve_tutor_content")
     if refused is not None:
@@ -435,6 +461,10 @@ def tutor_generate(request):
 
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
+@documented_methods(
+    get={"operation_id": "staff_tutor_detail", "description": "Retrieve one tutor explanation draft or published explanation with its citations.", "request": None, "responses": {200: schema_serializer("StaffTutorExplanationDetail", {"id": serializers.UUIDField(), "state": serializers.CharField(), "version": serializers.IntegerField(), "revision_id": serializers.UUIDField(), "question": serializers.CharField(), "topic": serializers.CharField(), "explanation": serializers.CharField(), "common_mistake": serializers.CharField(), "practice_tip": serializers.CharField(), "model_name": serializers.CharField(), "citations": serializers.ListField(child=serializers.JSONField())})}},
+    post={"operation_id": "staff_tutor_detail_update", "description": "Edit the text fields of a tutor explanation while it remains a draft.", "request": TutorDraftEditSerializer, "responses": {200: schema_serializer("StaffTutorExplanationUpdated", {"id": serializers.UUIDField(), "state": serializers.CharField()})}},
+)
 def tutor_detail(request, explanation_id):
     refused = _guard(request, "study_tutor.view_tutorexplanation" if request.method == "GET" else "study_tutor.approve_tutor_content")
     if refused is not None:
@@ -459,6 +489,7 @@ def tutor_detail(request, explanation_id):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_tutor_action", description="Publish or withdraw a tutor explanation using the existing academic-review service.", request=ActionSerializer, responses={200: schema_serializer("StaffTutorActionResult", {"id": serializers.UUIDField(), "state": serializers.CharField()})})
 def tutor_action(request, explanation_id):
     refused = _guard(request, "study_tutor.approve_tutor_content")
     if refused is not None:
@@ -484,6 +515,7 @@ def tutor_action(request, explanation_id):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_contributions_list", description="List staff-visible student contributions with their review state and rights status.", request=None, responses={200: schema_serializer("StaffContributionList", {"items": serializers.ListField(child=serializers.JSONField())})})
 def contribution_list(request):
     refused = _guard(request, "contributions.view_contribution")
     if refused is not None:
@@ -500,6 +532,10 @@ def contribution_list(request):
 
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
+@documented_methods(
+    get={"operation_id": "staff_contribution_detail", "description": "Retrieve a contribution and its staff review notes and decision history.", "request": None, "responses": {200: schema_serializer("StaffContributionDetail", {"id": serializers.UUIDField(), "state": serializers.CharField(), "title": serializers.CharField(), "unit": serializers.CharField(), "student_id": serializers.UUIDField(), "body": serializers.CharField(), "author_declaration": serializers.BooleanField(), "allow_display": serializers.BooleanField(), "allow_ai_use": serializers.BooleanField(), "possible_duplicate": serializers.BooleanField(), "rights_review_note": serializers.CharField(), "academic_review_note": serializers.CharField(), "rights_reviewed_by": serializers.UUIDField(allow_null=True), "academic_reviewed_by": serializers.UUIDField(allow_null=True), "decisions": serializers.ListField(child=serializers.JSONField())})}},
+    post={"operation_id": "staff_contribution_review_note_update", "description": "Save only a rights-review or academic-review rationale on a contribution.", "request": schema_serializer("StaffContributionReviewNoteRequest", {"field": serializers.ChoiceField(choices=("rights_review_note", "academic_review_note")), "note": serializers.CharField(min_length=15, max_length=4000)}), "responses": {200: schema_serializer("StaffContributionReviewNoteResult", {"id": serializers.UUIDField(), "saved": serializers.CharField()})}},
+)
 def contribution_detail(request, contribution_id):
     if request.method == "GET":
         refused = _guard(request, "contributions.view_contribution")
@@ -529,6 +565,7 @@ def contribution_detail(request, contribution_id):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_contribution_action", description="Apply an authorized rights or academic-review action to a student contribution.", request=ActionSerializer, responses={200: schema_serializer("StaffContributionActionResult", {"id": serializers.UUIDField(), "state": serializers.CharField()})})
 def contribution_action(request, contribution_id):
     allowed = {
         "clear_rights": (clear_rights, "contributions.review_contribution_rights"),
@@ -555,6 +592,7 @@ def contribution_action(request, contribution_id):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_followups_list", description="List tutor follow-up questions awaiting or completing academic review.", request=None, responses={200: schema_serializer("StaffFollowUpList", {"items": serializers.ListField(child=serializers.JSONField())})})
 def followup_list(request):
     refused = _guard(request, "study_coach.view_tutorfollowup")
     if refused is not None:
@@ -569,6 +607,10 @@ def followup_list(request):
 
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
+@documented_methods(
+    get={"operation_id": "staff_followup_detail", "description": "Retrieve a tutor follow-up draft with its citations and publication fields.", "request": None, "responses": {200: schema_serializer("StaffFollowUpDetail", {"id": serializers.UUIDField(), "state": serializers.CharField(), "question": serializers.CharField(), "student_id": serializers.UUIDField(), "draft_answer": serializers.CharField(), "published_answer": serializers.CharField(), "citations": serializers.ListField(child=serializers.JSONField())})}},
+    post={"operation_id": "staff_followup_detail_update", "description": "Edit the answer text of a tutor follow-up while it remains a draft.", "request": FollowupAnswerSerializer, "responses": {200: schema_serializer("StaffFollowUpUpdated", {"id": serializers.UUIDField(), "state": serializers.CharField()})}},
+)
 def followup_detail(request, followup_id):
     refused = _guard(request, "study_coach.view_tutorfollowup" if request.method == "GET" else "study_tutor.approve_tutor_content")
     if refused is not None:
@@ -589,6 +631,7 @@ def followup_detail(request, followup_id):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="staff_followup_action", description="Publish, reject, or withdraw a tutor follow-up using the existing academic-review service.", request=ActionSerializer, responses={200: schema_serializer("StaffFollowUpActionResult", {"id": serializers.UUIDField(), "state": serializers.CharField()})})
 def followup_action(request, followup_id):
     refused = _guard(request, "study_tutor.approve_tutor_content")
     if refused is not None:

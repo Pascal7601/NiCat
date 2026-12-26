@@ -2,10 +2,13 @@
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404
+from rest_framework import serializers
 from rest_framework.decorators import api_view, parser_classes, permission_classes, throttle_classes
 from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+
+from apps.common.openapi import documented, documented_methods, schema_serializer
 from rest_framework.throttling import ScopedRateThrottle
 
 from apps.academics.models import Unit
@@ -30,6 +33,7 @@ def _enabled():
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="contribution_units_list", description="List units available for student contribution submissions.", request=None, responses={200: schema_serializer("ContributionUnitList", {"items": schema_serializer("ContributionUnit", {"id": serializers.UUIDField(), "title": serializers.CharField()}, many=True)})})
 def units(request):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
@@ -40,6 +44,10 @@ def units(request):
 @parser_classes([JSONParser])
 @permission_classes([IsAuthenticated])
 @throttle_classes([ContributionThrottle])
+@documented_methods(
+    get={"operation_id": "contributions_list", "description": "List the authenticated student's own contribution submissions.", "request": None, "responses": {200: schema_serializer("StudentContributionList", {"items": StudentContributionSerializer(many=True)})}},
+    post={"operation_id": "contributions_submit", "description": "Submit original study notes with the required author and display declarations.", "request": SubmitContributionSerializer, "responses": {201: StudentContributionSerializer}},
+)
 def contributions(request):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
@@ -59,6 +67,7 @@ def contributions(request):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="contribution_retrieve", description="Retrieve one contribution belonging to the authenticated student.", request=None, responses={200: StudentContributionSerializer})
 def contribution_detail(request, contribution_id):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)
@@ -68,6 +77,7 @@ def contribution_detail(request, contribution_id):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="contribution_withdraw", description="Withdraw the authenticated student's own pending contribution.", request=None, responses={200: schema_serializer("ContributionWithdrawn", {"id": serializers.UUIDField(), "state": serializers.CharField()})})
 def contribution_withdraw(request, contribution_id):
     if not _enabled():
         return Response({"code": "disabled"}, status=404)

@@ -4,6 +4,8 @@ from rest_framework.decorators import api_view, permission_classes, throttle_cla
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+
+from apps.common.openapi import documented
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -18,6 +20,7 @@ class RegistrationThrottle(AnonRateThrottle):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @throttle_classes([RegistrationThrottle])
+@documented(operation_id="auth_register", description="Register a new student account and return its public profile.", request=RegisterSerializer, responses={201: ProfileSerializer})
 def register(request):
     serializer = RegisterSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -26,6 +29,7 @@ def register(request):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="auth_logout", description="Revoke the authenticated account's refresh token.", request=LogoutSerializer, responses={204: None})
 def logout_view(request):
     serializer = LogoutSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -40,5 +44,6 @@ def logout_view(request):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="account_profile_retrieve", description="Return the authenticated account's public profile and feature flags.", request=None, responses={200: ProfileSerializer})
 def me(request):
     return Response(ProfileSerializer(request.user).data)

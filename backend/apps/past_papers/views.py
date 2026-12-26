@@ -12,6 +12,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.common.openapi import documented, documented_methods, schema_serializer
+
 from apps.academics.models import Topic
 from apps.document_intake.bitmap import write_png
 from apps.document_intake.models import DocumentSubmission
@@ -123,6 +125,11 @@ class VendorReview(serializers.Serializer):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="past_papers_list", description="List eligible authorized papers and their mapped topics for permitted staff reviewers.", request=None, responses={200: schema_serializer("EligiblePastPaperList", {
+    "items": schema_serializer("EligiblePastPaper", {"id": serializers.UUIDField(), "title": serializers.CharField(), "unit": serializers.CharField(), "programme": serializers.CharField(), "page_count": serializers.IntegerField(), "extracted_length": serializers.IntegerField(), "state": serializers.CharField(), "can_generate": serializers.BooleanField()}, many=True),
+    "topics": schema_serializer("PastPaperTopic", {"id": serializers.UUIDField(), "unit_id": serializers.UUIDField(), "title": serializers.CharField()}, many=True),
+    "unit_ids": serializers.JSONField(), "provider": serializers.CharField(),
+})})
 def papers(request):
     _enabled()
     _reader(request.user)
@@ -146,6 +153,18 @@ def papers(request):
 
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
+@documented_methods(
+    get={"operation_id": "past_paper_questions_list", "description": "List extracted question drafts and review events for an eligible paper.", "request": None, "responses": {200: schema_serializer("PastPaperQuestionList", {"items": schema_serializer("PastPaperQuestionDraft", {
+    "id": serializers.UUIDField(), "document_id": serializers.UUIDField(),
+    "position": serializers.IntegerField(), "original_ocr_text": serializers.CharField(),
+    "corrected_text": serializers.CharField(), "page_number": serializers.IntegerField(),
+    "marks": serializers.CharField(allow_null=True), "topic_id": serializers.UUIDField(allow_null=True),
+    "verified_answer_context": serializers.CharField(), "flags": serializers.JSONField(),
+    "state": serializers.CharField(), "extracted_by_id": serializers.UUIDField(),
+    "verified_by_id": serializers.UUIDField(allow_null=True),
+})(many=True), "events": serializers.ListField(child=serializers.JSONField())})}},
+    post={"operation_id": "past_paper_questions_extract", "description": "Start extraction of question drafts from an eligible paper.", "request": None, "responses": {201: schema_serializer("PastPaperQuestionsExtracted", {"created": serializers.IntegerField()})}},
+)
 def questions(request, document_id):
     _enabled()
     _reader(request.user)
@@ -167,6 +186,15 @@ def questions(request, document_id):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="past_paper_question_create_manual", description="Add a manually transcribed question to an eligible paper for reviewer verification.", request=ManualQuestion, responses={201: schema_serializer("PastPaperQuestionDraft", {
+    "id": serializers.UUIDField(), "document_id": serializers.UUIDField(),
+    "position": serializers.IntegerField(), "original_ocr_text": serializers.CharField(),
+    "corrected_text": serializers.CharField(), "page_number": serializers.IntegerField(),
+    "marks": serializers.CharField(allow_null=True), "topic_id": serializers.UUIDField(allow_null=True),
+    "verified_answer_context": serializers.CharField(), "flags": serializers.JSONField(),
+    "state": serializers.CharField(), "extracted_by_id": serializers.UUIDField(),
+    "verified_by_id": serializers.UUIDField(allow_null=True),
+})})
 def manual_question(request, document_id):
     _enabled()
     ser = ManualQuestion(data=request.data)
@@ -182,6 +210,7 @@ def manual_question(request, document_id):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="past_paper_page_preview", description="Render a verified page image from an eligible private paper without serving the original PDF.", request=None, responses={200: schema_serializer("PastPaperPagePreview", {"page": serializers.IntegerField(), "image_base64": serializers.CharField(), "mime": serializers.CharField()})})
 def preview_page(request, document_id, page):
     _enabled()
     _reader(request.user)
@@ -235,6 +264,15 @@ def preview_page(request, document_id, page):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="past_paper_question_correct", description="Correct OCR text and context for one extracted paper question.", request=TextCorrection, responses={200: schema_serializer("PastPaperQuestionDraft", {
+    "id": serializers.UUIDField(), "document_id": serializers.UUIDField(),
+    "position": serializers.IntegerField(), "original_ocr_text": serializers.CharField(),
+    "corrected_text": serializers.CharField(), "page_number": serializers.IntegerField(),
+    "marks": serializers.CharField(allow_null=True), "topic_id": serializers.UUIDField(allow_null=True),
+    "verified_answer_context": serializers.CharField(), "flags": serializers.JSONField(),
+    "state": serializers.CharField(), "extracted_by_id": serializers.UUIDField(),
+    "verified_by_id": serializers.UUIDField(allow_null=True),
+})})
 def correct_question(request, question_id):
     _enabled()
     ser = TextCorrection(data=request.data)
@@ -250,6 +288,15 @@ def correct_question(request, question_id):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="past_paper_question_review", description="Verify or reject an extracted paper question with an audit rationale.", request=QuestionDecision, responses={200: schema_serializer("PastPaperQuestionDraft", {
+    "id": serializers.UUIDField(), "document_id": serializers.UUIDField(),
+    "position": serializers.IntegerField(), "original_ocr_text": serializers.CharField(),
+    "corrected_text": serializers.CharField(), "page_number": serializers.IntegerField(),
+    "marks": serializers.CharField(allow_null=True), "topic_id": serializers.UUIDField(allow_null=True),
+    "verified_answer_context": serializers.CharField(), "flags": serializers.JSONField(),
+    "state": serializers.CharField(), "extracted_by_id": serializers.UUIDField(),
+    "verified_by_id": serializers.UUIDField(allow_null=True),
+})})
 def decide_question(request, question_id):
     _enabled()
     ser = QuestionDecision(data=request.data)
@@ -267,6 +314,10 @@ def decide_question(request, question_id):
 
 @api_view(["POST", "GET"])
 @permission_classes([IsAuthenticated])
+@documented_methods(
+    get={"operation_id": "past_paper_variations_list", "description": "List generation jobs and candidate variations for one verified paper question.", "request": None, "responses": {200: schema_serializer("PastPaperVariationJobList", {"jobs": serializers.ListField(child=serializers.JSONField())})}},
+    post={"operation_id": "past_paper_variations_create", "description": "Queue a bounded set of question variations for a verified paper question.", "request": VariationRequest, "responses": {201: schema_serializer("PastPaperVariationJobCreated", {"id": serializers.UUIDField(), "state": serializers.CharField()})}},
+)
 def variations(request, question_id):
     _enabled()
     _reader(request.user)
@@ -290,6 +341,14 @@ def variations(request, question_id):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="past_paper_variation_edit", description="Edit a generated variation candidate while preserving its evidence and review rationale.", request=VariationEdit, responses={200: schema_serializer("PastPaperVariationCandidate", {
+    "id": serializers.UUIDField(), "state": serializers.CharField(), "kind": serializers.CharField(),
+    "position": serializers.IntegerField(), "prompt": serializers.CharField(),
+    "options": serializers.JSONField(), "correct_index": serializers.IntegerField(allow_null=True),
+    "explanation": serializers.CharField(), "rubric": serializers.JSONField(),
+    "evidence_quote": serializers.CharField(), "validation_errors": serializers.JSONField(),
+    "review_note": serializers.CharField(),
+})})
 def edit_candidate(request, candidate_id):
     _enabled()
     ser = VariationEdit(data=request.data)
@@ -307,6 +366,14 @@ def edit_candidate(request, candidate_id):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="past_paper_variation_review", description="Approve or reject a generated variation candidate with a review rationale.", request=VariationDecision, responses={200: schema_serializer("PastPaperVariationCandidate", {
+    "id": serializers.UUIDField(), "state": serializers.CharField(), "kind": serializers.CharField(),
+    "position": serializers.IntegerField(), "prompt": serializers.CharField(),
+    "options": serializers.JSONField(), "correct_index": serializers.IntegerField(allow_null=True),
+    "explanation": serializers.CharField(), "rubric": serializers.JSONField(),
+    "evidence_quote": serializers.CharField(), "validation_errors": serializers.JSONField(),
+    "review_note": serializers.CharField(),
+})})
 def decide_candidate(request, candidate_id):
     _enabled()
     ser = VariationDecision(data=request.data)
@@ -322,6 +389,7 @@ def decide_candidate(request, candidate_id):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@documented(operation_id="past_paper_external_authorization", description="Authorize or revoke external AI processing for one eligible paper.", request=VendorReview, responses={200: schema_serializer("PastPaperExternalAuthorizationResult", {"authorized": serializers.BooleanField()})})
 def external_authorization(request, document_id):
     _enabled()
     ser = VendorReview(data=request.data)
