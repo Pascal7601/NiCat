@@ -53,7 +53,7 @@ export function progress(item: DocumentItem) {
   if (!counts) return '';
   return [
     counts.published + ' published',
-    counts.pending + ' awaiting review',
+    counts.pending ? counts.pending + ' awaiting review' : '',
     counts.approved ? counts.approved + ' approved · awaiting import' : '',
     counts.declined ? counts.declined + ' declined' : '',
   ]
