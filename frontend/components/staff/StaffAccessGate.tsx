@@ -23,6 +23,7 @@ export type StaffPermissions = Record<
   boolean
 >;
 type Overview = {
+  current_user_id: string;
   permissions: StaffPermissions;
   counts: Record<string, number>;
   tools: Record<string, boolean>;
