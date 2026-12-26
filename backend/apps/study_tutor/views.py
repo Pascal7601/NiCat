@@ -15,6 +15,7 @@ from apps.questions.models import QuestionRevision
 from .provider import TutorProviderError
 from .services import TutorConflict, make_draft, require_academic_reviewer, student_payload
 
+
 class DraftThrottle(ScopedRateThrottle):
     scope = "tutor_drafts"
 

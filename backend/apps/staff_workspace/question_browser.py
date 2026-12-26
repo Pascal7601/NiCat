@@ -18,6 +18,7 @@ from apps.study_tutor.models import SourceExcerpt, TutorExplanation
 
 from .services import require_staff
 
+
 class QuestionSearchSerializer(serializers.Serializer):
     search = serializers.CharField(required=False, allow_blank=True, max_length=120, trim_whitespace=True)
     programme_id = serializers.UUIDField(required=False, allow_null=True)

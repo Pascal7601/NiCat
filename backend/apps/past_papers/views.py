@@ -32,6 +32,7 @@ from .services import (
     update_question,
 )
 
+
 def _enabled():
     if not getattr(settings, "NICAT_PAST_PAPERS_ENABLED", False):
         raise Http404("Not enabled")

@@ -16,6 +16,7 @@ from .models import AIMarkingSuggestion
 from .provider import AIProviderError
 from .services import proposal_payload, propose_written_mark
 
+
 class AIMarkingThrottle(UserRateThrottle):
     scope = "ai_marking"
 

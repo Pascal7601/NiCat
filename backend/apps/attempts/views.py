@@ -23,6 +23,7 @@ from .services import (
     submit_attempt,
 )
 
+
 def safe_error(exc):
     if isinstance(exc, (Attempt.DoesNotExist, AttemptQuestion.DoesNotExist)):
         return Response({"code": "not_found", "message": "Not found"}, status=404)

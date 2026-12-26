@@ -12,6 +12,7 @@ from apps.common.openapi import documented
 
 from .serializers import LogoutSerializer, ProfileSerializer, RegisterSerializer
 
+
 class RegistrationThrottle(AnonRateThrottle):
     scope = "auth_register"
     rate = "5/min"

@@ -22,6 +22,7 @@ from .services import (
     validate_question,
 )
 
+
 class FollowUpThrottle(ScopedRateThrottle):
     scope = "coach_followups"
 

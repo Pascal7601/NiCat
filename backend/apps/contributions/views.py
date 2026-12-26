@@ -16,6 +16,7 @@ from .models import Contribution
 from .serializers import StudentContributionSerializer, SubmitContributionSerializer
 from .services import ContributionConflict, ContributionQuotaExceeded, submit, withdraw
 
+
 class ContributionThrottle(ScopedRateThrottle):
     scope = "contribution_submissions"
 

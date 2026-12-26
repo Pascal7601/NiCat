@@ -27,6 +27,7 @@ from .services import (
     withdraw_document,
 )
 
+
 class DocumentUploadSchemaSerializer(DocumentSubmitSerializer):
     """Multipart request contract; the binary file is read from request.FILES."""
     file = serializers.FileField()

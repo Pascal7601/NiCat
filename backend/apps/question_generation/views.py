@@ -30,6 +30,7 @@ from .services import (
     valid_source,
 )
 
+
 def gate():
     if not getattr(settings, 'NICAT_QUESTION_GENERATION_ENABLED', False):
         return Response({'code':'disabled'}, status=404)

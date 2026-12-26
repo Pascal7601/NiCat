@@ -59,6 +59,7 @@ from .serializers import (
 )
 from .services import StaffConflict, decide_rights, require_staff, workspace_permissions
 
+
 def _enabled():
     return bool(getattr(settings, "NICAT_STAFF_WORKSPACE_ENABLED", False))
 
