@@ -219,6 +219,36 @@ def test_overview_action_capabilities_match_fine_grained_staff_permissions(users
         assert editor_tools["question_generation_review"] is False
 
 @pytest.mark.django_db
+def test_overview_separates_past_paper_availability_from_role_permission(users):
+    _, _, editor, rights, *_ = users
+    grant(rights, "past_papers", "extract_paper_questions")
+
+    with override_settings(
+        NICAT_STAFF_WORKSPACE_ENABLED=True,
+        NICAT_PAST_PAPERS_ENABLED=False,
+    ):
+        disabled = as_user(rights).get(f"{BASE}/overview/")
+        assert disabled.status_code == 200, disabled.data
+        assert disabled.data["permissions"]["past_papers"] is False
+        assert disabled.data["tools"]["past_papers_enabled"] is False
+
+    with override_settings(
+        NICAT_STAFF_WORKSPACE_ENABLED=True,
+        NICAT_PAST_PAPERS_ENABLED=True,
+    ):
+        enabled_for_reviewer = as_user(rights).get(f"{BASE}/overview/")
+        assert enabled_for_reviewer.status_code == 200, enabled_for_reviewer.data
+        assert enabled_for_reviewer.data["permissions"]["past_papers"] is True
+        assert enabled_for_reviewer.data["tools"]["past_papers_enabled"] is True
+
+        enabled_for_non_reviewer = as_user(editor).get(f"{BASE}/overview/")
+        assert enabled_for_non_reviewer.status_code == 200, enabled_for_non_reviewer.data
+        assert enabled_for_non_reviewer.data["permissions"]["past_papers"] is False
+        assert enabled_for_non_reviewer.data["tools"]["past_papers_enabled"] is True
+
+
+@pytest.mark.django_db
+@pytest.mark.django_db
 def test_external_authorization_only_reviewer_has_separate_workspace_access(users):
     _, _, _, rights, *_ = users
     grant(rights, "question_generation", "approve_external_question_ai")
@@ -232,4 +262,3 @@ def test_external_authorization_only_reviewer_has_separate_workspace_access(user
         assert response.data["permissions"]["external_authorization"] is True
         assert response.data["permissions"]["generate"] is False
         assert response.data["tools"]["question_generation_external_authorization"] is True
-
