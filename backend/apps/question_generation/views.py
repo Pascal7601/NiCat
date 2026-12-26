@@ -61,7 +61,16 @@ def inbox(request, page=1):
         return off
     if not settings.NICAT_DOCUMENT_INTAKE_ENABLED:
         return Response({"code": "disabled"}, status=404)
-    require_staff(request.user, "question_generation.review_question_candidate")
+    if request.user.has_perm("question_generation.review_question_candidate"):
+        require_staff(request.user, "question_generation.review_question_candidate")
+    else:
+        require_staff(
+            request.user,
+            "question_generation.import_question_candidate",
+            "questions.add_question",
+            "questions.add_questionrevision",
+            "questions.change_questionrevision",
+        )
     drafts = pending_uploads(request.user).select_related("job__document__unit")
     items = []
     # When the last card on a page is decided, return the preceding page.
@@ -78,19 +87,29 @@ def inbox(request, page=1):
             "material": doc.get_document_type_display(), "provider": c.job.provider,
             "paper": paper_comparison(c), "topics": by_unit.get(doc.unit_id, []),
             "rights_basis": doc.get_rights_basis_display(), "review_version": review_version(c),
+            "requires_import": not bool(doc.ai_consent_provider),
         })
+    uploads = DocumentSubmission.objects.exclude(student=request.user)
     issues = QuestionGenerationJob.objects.filter(
-        document__state=DocumentSubmission.State.QUESTIONS, state__in=["failed", "blocked"],
-    ).exclude(document__student=request.user).values("id", "document__title", "failure_code")[:10]
-    uploads = DocumentSubmission.objects.exclude(ai_consent_provider="").exclude(student=request.user)
-    scanning = uploads.filter(state=DocumentSubmission.State.PENDING_SCAN).count()
-    failed_uploads = uploads.filter(state=DocumentSubmission.State.PROCESSING_ERROR).values(
-        "id", "title", "scan_state", "extraction_state")[:10]
-    preparing = QuestionGenerationJob.objects.filter(document__in=uploads,
-        document__state=DocumentSubmission.State.QUESTIONS, state__in=["queued", "running"]).count()
+        document__in=uploads,
+        document__state__in=(DocumentSubmission.State.QUESTIONS, DocumentSubmission.State.APPROVED),
+        state__in=["failed", "blocked"],
+    ).values("id", "document__title", "failure_code")[:10]
+    scanning = uploads.filter(
+        state=DocumentSubmission.State.PENDING_SCAN,
+    ).count()
+    failed_uploads = uploads.filter(
+        state=DocumentSubmission.State.PROCESSING_ERROR,
+    ).values("id", "title", "scan_state", "extraction_state")[:10]
+    preparing = QuestionGenerationJob.objects.filter(
+        document__in=uploads,
+        document__state__in=(DocumentSubmission.State.QUESTIONS, DocumentSubmission.State.APPROVED),
+        state__in=["queued", "running"],
+    ).count()
     recent = GeneratedQuestionCandidate.objects.filter(
         reviewed_by=request.user, job__document__in=uploads,
-        job__document__state=DocumentSubmission.State.QUESTIONS, state__in=["imported", "rejected"],
+        job__document__state__in=(DocumentSubmission.State.QUESTIONS, DocumentSubmission.State.APPROVED),
+        state__in=["imported", "rejected"],
     ).order_by("-reviewed_at").values("id", "prompt", "state", "job__document__title")[:8]
     return Response({"items": items, "total": batch.paginator.count, "issues": list(issues),
                      "page": batch.number, "pages": batch.paginator.num_pages,

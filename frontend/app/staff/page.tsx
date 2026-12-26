@@ -112,15 +112,15 @@ export default function StaffHome() {
           <div>
             <h2>
               {pending
-                ? pending + (pending === 1 ? ' question awaits review' : ' questions await review')
+                ? pending + (pending === 1 ? ' question awaits action' : ' questions await action')
                 : 'Review queue is clear'}
             </h2>
             <p>
-              AI prepares questions from uploads and pasted text. Your approval adds each question to
-              the bank.
+              Review candidates from approved uploads. Some require a separate publisher to import
+              them into the question bank.
             </p>
             <Link href="/staff/review-questions" className="button white">
-              Review questions <ArrowRight size={16} />
+              Review & publish questions <ArrowRight size={16} />
             </Link>
           </div>
           <ClipboardCheck size={72} strokeWidth={1.4} aria-hidden="true" />

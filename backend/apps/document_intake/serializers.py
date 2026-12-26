@@ -64,25 +64,54 @@ class StudentDocumentSerializer(serializers.ModelSerializer):
         return None
 
     def get_question_counts(self, obj):
-        if obj.state != obj.State.QUESTIONS:
+        if obj.state not in (obj.State.QUESTIONS, obj.State.APPROVED):
             return None
-        job = next(iter(obj.question_generation_jobs.all()), None)
-        if not job or job.state != job.State.COMPLETE:
+        jobs = list(obj.question_generation_jobs.all())
+        candidates = [
+            candidate
+            for job in jobs
+            for candidate in job.candidates.all()
+        ]
+        if not candidates:
             return None
-        states = [c.state for c in job.candidates.all()]
-        return {"total": len(states), "pending": states.count("draft"),
-                "published": states.count("imported"), "declined": states.count("rejected")}
+        states = [candidate.state for candidate in candidates]
+        return {
+            "total": len(states),
+            "pending": states.count("draft"),
+            "approved": states.count("approved"),
+            "published": states.count("imported"),
+            "declined": states.count("rejected"),
+        }
 
     def get_question_status(self, obj):
-        if obj.state != obj.State.QUESTIONS:
+        if obj.state not in (obj.State.QUESTIONS, obj.State.APPROVED):
             return None
-        job = next(iter(obj.question_generation_jobs.all()), None)
-        if not job or job.state != job.State.COMPLETE:
-            return job.state if job else "queued"
+        jobs = list(obj.question_generation_jobs.all())
+        if not jobs:
+            return None
+
+        job_states = [job.state for job in jobs]
+        if "running" in job_states:
+            return "running"
+        if "queued" in job_states:
+            return "queued"
+
         counts = self.get_question_counts(obj)
-        if counts["pending"]:
-            return "review"
-        return "published" if counts["published"] else "declined"
+        if counts:
+            if counts["pending"]:
+                return "review"
+            if counts["approved"]:
+                return "ready_to_import"
+            if counts["published"]:
+                return "published"
+            if counts["declined"]:
+                return "declined"
+
+        if "blocked" in job_states:
+            return "blocked"
+        if "failed" in job_states:
+            return "failed"
+        return None
 
     class Meta:
         model = DocumentSubmission

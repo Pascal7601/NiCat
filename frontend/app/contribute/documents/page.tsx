@@ -31,7 +31,7 @@ const UNLISTED_UNIT = '__unlisted__';
 
 function statusClass(state: string): string {
   if (state === 'published' || state === 'approved_for_questions') return styles.stateApproved;
-  if (['rejected', 'processing_error', 'failed', 'blocked'].includes(state)) return styles.stateError;
+  if (['rejected', 'processing_error', 'failed', 'blocked', 'declined'].includes(state)) return styles.stateError;
   if (state === 'rights_hold' || state === 'needs_mapping') return styles.stateWarning;
   if (state === 'withdrawn') return styles.stateNeutral;
   return styles.statePending;
@@ -163,7 +163,7 @@ export default function DocumentContributePage() {
         (item) =>
           item.state === 'pending_scan' ||
           (item.state === 'processing_error' && item.scan_state === 'error') ||
-          ['queued', 'running', 'review'].includes(item.question_status ?? ''),
+          ['queued', 'running', 'review', 'ready_to_import'].includes(item.question_status ?? ''),
       )
     )
       return;
