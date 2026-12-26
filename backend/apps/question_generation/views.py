@@ -195,7 +195,7 @@ def sources(request):
     "difficulty": serializers.CharField(), "provider": serializers.CharField(),
     "model_name": serializers.CharField(), "state": serializers.CharField(),
     "failure_code": serializers.CharField(allow_null=True), "created_at": serializers.DateTimeField(),
-})(many=True)})}},
+}, many=True)})}},
     post={"operation_id": "question_generation_job_create", "description": "Queue a question-generation job for an eligible source document and topic.", "request": JobSerializer, "responses": {201: schema_serializer("QuestionGenerationJob", {
     "id": serializers.UUIDField(), "document": serializers.UUIDField(),
     "document_title": serializers.CharField(), "topic": serializers.CharField(),
@@ -240,7 +240,7 @@ def jobs(request):
     "evidence_quote": serializers.CharField(), "validation_errors": serializers.JSONField(),
     "state": serializers.CharField(), "review_note": serializers.CharField(),
     "bank_revision_id": serializers.UUIDField(allow_null=True),
-})(many=True),
+}, many=True),
 })})
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])

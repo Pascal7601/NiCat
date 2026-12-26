@@ -160,7 +160,7 @@ def papers(request):
     "verified_answer_context": serializers.CharField(), "flags": serializers.JSONField(),
     "state": serializers.CharField(), "extracted_by_id": serializers.UUIDField(),
     "verified_by_id": serializers.UUIDField(allow_null=True),
-})(many=True), "events": serializers.ListField(child=serializers.JSONField())})}},
+}, many=True), "events": serializers.ListField(child=serializers.JSONField())})}},
     post={"operation_id": "past_paper_questions_extract", "description": "Start extraction of question drafts from an eligible paper.", "request": None, "responses": {201: schema_serializer("PastPaperQuestionsExtracted", {"created": serializers.IntegerField()})}},
 )
 @api_view(["GET", "POST"])
