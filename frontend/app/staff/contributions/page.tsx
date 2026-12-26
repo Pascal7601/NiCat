@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import StaffFrame from '@/components/staff/StaffFrame';
 import { useOverview } from '@/components/staff/StaffAccessGate';
-import { useStudent } from '@/components/StudentSession';
 import {
   errorText,
   idPath,
@@ -14,8 +13,7 @@ import {
 } from '@/lib/staff-workspace';
 
 export default function StaffContributions() {
-  const { tools } = useOverview();
-  const staff = useStudent();
+  const { tools, current_user_id } = useOverview();
   const [items, setItems] = useState<ContributionItem[]>([]);
   const [selected, setSelected] = useState<ContributionDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -79,7 +77,7 @@ export default function StaffContributions() {
   const academicCanReject = selected && ['pending_review', 'rights_hold'].includes(selected.state);
   const academicCanApprove = selected?.state === 'pending_review'
     && !!selected.rights_reviewed_by
-    && selected.rights_reviewed_by !== staff?.id;
+    && selected.rights_reviewed_by !== current_user_id;
 
   return (
     <StaffFrame
