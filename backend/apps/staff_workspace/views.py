@@ -169,6 +169,8 @@ def overview(request):
         "generate_tutor": settings.NICAT_AI_TUTOR_GENERATION_ENABLED and has("study_tutor.approve_tutor_content"),
         "tutor_enabled": settings.NICAT_AI_TUTOR_ENABLED or settings.NICAT_AI_TUTOR_GENERATION_ENABLED,
         "followups_enabled": settings.NICAT_AI_TUTOR_ENABLED and settings.NICAT_AI_FOLLOWUPS_ENABLED,
+        # Keep feature availability separate from the role-specific action permissions.
+        "past_papers_enabled": settings.NICAT_PAST_PAPERS_ENABLED,
         # Fine-grained UI capabilities mirror the existing action-level API guards.
         "contribution_rights_review": has("contributions.review_contribution_rights"),
         "contribution_rights_edit": has("contributions.review_contribution_rights")
