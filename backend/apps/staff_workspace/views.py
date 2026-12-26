@@ -232,7 +232,7 @@ def overview(request):
         tools["tutor_enabled"] = TutorExplanation.objects.exists()
     if permissions["followups"] and not tools["followups_enabled"]:
         tools["followups_enabled"] = TutorFollowUp.objects.exists()
-    return Response({"permissions": permissions, "counts": counts, "tools": tools, "archive": archive})
+    return Response({"current_user_id": str(user.pk), "permissions": permissions, "counts": counts, "tools": tools, "archive": archive})
 
 
 @api_view(["GET"])
