@@ -676,7 +676,7 @@ export default function PastPaperReviewPage() {
                             className="field"
                             rows={5}
                             value={form.corrected_text}
-                            disabled={form.state !== "draft"}
+                            disabled={!tools.past_papers_extract || form.state !== "draft"}
                             onChange={(e) =>
                                 setForm({
                                     ...form,
@@ -692,7 +692,7 @@ export default function PastPaperReviewPage() {
                             className="field"
                             rows={5}
                             value={form.verified_answer_context}
-                            disabled={form.state !== "draft"}
+                            disabled={!tools.past_papers_extract || form.state !== "draft"}
                             onChange={(e) =>
                                 setForm({
                                     ...form,
