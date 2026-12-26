@@ -72,7 +72,9 @@ export default function StaffContributions() {
   }
 
   const canEditRights = tools.contribution_rights_edit;
+  const canReviewRights = tools.contribution_rights_review;
   const canEditAcademic = tools.contribution_content_edit;
+  const canReviewAcademic = tools.contribution_content_review;
   const rightsPending = selected?.state === 'pending_review' && !selected.rights_reviewed_by;
   const academicCanReject = selected && ['pending_review', 'rights_hold'].includes(selected.state);
   const academicCanApprove = selected?.state === 'pending_review'
@@ -167,9 +169,9 @@ export default function StaffContributions() {
                   readOnly={!canEditRights || !rightsPending}
                 />
               </label>
-              {canEditRights && rightsPending && (
+              {(canEditRights || canReviewRights) && rightsPending && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '9px 0 18px' }}>
-                  <button
+                  {canEditRights && <button
                     className="button ghost"
                     disabled={busy || selected.rights_review_note.trim().length < 15}
                     onClick={() => void run(
@@ -181,8 +183,8 @@ export default function StaffContributions() {
                     )}
                   >
                     Save rights rationale
-                  </button>
-                  <button
+                  </button>}
+                  {canReviewRights && <button
                     className="button"
                     disabled={busy || selected.rights_review_note.trim().length < 15}
                     onClick={() => void run(
@@ -191,8 +193,8 @@ export default function StaffContributions() {
                     )}
                   >
                     Clear rights
-                  </button>
-                  <button
+                  </button>}
+                  {canReviewRights && <button
                     className="button ghost"
                     disabled={busy || selected.rights_review_note.trim().length < 15}
                     onClick={() => void run(
@@ -201,7 +203,7 @@ export default function StaffContributions() {
                     )}
                   >
                     Place on rights hold
-                  </button>
+                  </button>}
                 </div>
               )}
               {!canEditRights && !selected.rights_reviewed_by && (
@@ -218,9 +220,9 @@ export default function StaffContributions() {
                   readOnly={!canEditAcademic || !academicCanReject}
                 />
               </label>
-              {canEditAcademic && academicCanReject && (
+              {(canEditAcademic || canReviewAcademic) && academicCanReject && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '9px 0 18px' }}>
-                  <button
+                  {canEditAcademic && <button
                     className="button ghost"
                     disabled={busy || selected.academic_review_note.trim().length < 15}
                     onClick={() => void run(
@@ -232,7 +234,7 @@ export default function StaffContributions() {
                     )}
                   >
                     Save academic rationale
-                  </button>
+                  </button>}
                   {academicCanApprove && (
                     <button
                       className="button"
@@ -245,16 +247,16 @@ export default function StaffContributions() {
                       Academic approval
                     </button>
                   )}
-                  <button
+                  {canReviewAcademic && selected.academic_review_note.trim().length >= 15 && <button
                     className="button ghost"
-                    disabled={busy || selected.academic_review_note.trim().length < 15}
+                    disabled={busy}
                     onClick={() => void run(
                       () => staffPost(`/contributions/${idPath(selected.id)}/action/`, { action: 'reject' }),
                       'Submission rejected.',
                     )}
                   >
                     Reject
-                  </button>
+                  </button>}
                 </div>
               )}
               {selected.state === 'rights_hold' && (
@@ -266,7 +268,7 @@ export default function StaffContributions() {
                 <p className="muted tiny">Your role has read-only access to academic review.</p>
               )}
 
-              {canEditAcademic && selected.state !== 'withdrawn' && selected.state !== 'rejected' && (
+              {canReviewAcademic && selected.state !== 'withdrawn' && selected.state !== 'rejected' && (
                 <button
                   className="button ghost"
                   disabled={busy}
