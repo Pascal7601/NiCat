@@ -2,12 +2,14 @@
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
+from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
 from apps.attempts.models import Attempt, AttemptQuestion, GradeItem
+from apps.common.openapi import documented, schema_serializer
 from apps.questions.models import QuestionRevision
 
 from .provider import TutorProviderError
@@ -18,6 +20,7 @@ class DraftThrottle(ScopedRateThrottle):
     scope = "tutor_drafts"
 
 
+@documented(operation_id="study_tutor_draft_create", description="Generate a private tutor explanation draft for an existing question revision; academic review is required before publication.", request=None, responses={200: schema_serializer("TutorDraftResult", {"id": serializers.UUIDField(), "status": serializers.CharField(), "version": serializers.IntegerField(), "review_required": serializers.BooleanField(), "admin_review_path": serializers.CharField()}), 201: schema_serializer("TutorDraftCreated", {"id": serializers.UUIDField(), "status": serializers.CharField(), "version": serializers.IntegerField(), "review_required": serializers.BooleanField(), "admin_review_path": serializers.CharField()})})
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 @throttle_classes([DraftThrottle])
@@ -41,6 +44,7 @@ def generate_draft(request, revision_id):
                     status=201 if created else 200)
 
 
+@documented(operation_id="study_tutor_released_explanation_retrieve", description="Retrieve a reviewer-approved tutor explanation only after the student's attempt results and explanations have been released.", request=None, responses={200: serializers.JSONField()})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def released_explanation(request, attempt_id, question_id):

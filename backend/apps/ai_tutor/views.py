@@ -2,6 +2,7 @@
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
+from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -9,6 +10,7 @@ from rest_framework.throttling import UserRateThrottle
 
 from apps.attempts.models import GradeItem
 from apps.attempts.review_services import GradingConflict, require_reviewer
+from apps.common.openapi import documented_methods
 
 from .models import AIMarkingSuggestion
 from .provider import AIProviderError
@@ -19,6 +21,10 @@ class AIMarkingThrottle(UserRateThrottle):
     scope = "ai_marking"
 
 
+@documented_methods(
+    get={"operation_id": "ai_marking_suggestion_retrieve", "description": "Retrieve the existing AI marking proposal for a written-answer grade item; access remains restricted to authorized reviewers.", "request": None, "responses": {200: serializers.JSONField()}},
+    post={"operation_id": "ai_marking_suggestion_create", "description": "Request an AI marking proposal for a written-answer grade item without accepting client-supplied prompts.", "request": None, "responses": {200: serializers.JSONField(), 201: serializers.JSONField()}},
+)
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 @throttle_classes([AIMarkingThrottle])

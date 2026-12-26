@@ -2,12 +2,13 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Case, When
 from django.shortcuts import get_object_or_404
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.analytics.services import FINAL_SCORE, performance
+from apps.common.openapi import documented, schema_serializer
 from apps.exams.models import ExamVersion
 
 from .models import Attempt, AttemptQuestion, Grade, StudentResponse
@@ -62,6 +63,7 @@ def attempt_payload(attempt):
     }
 
 
+@documented(operation_id="practice_answer_check", description="Lock a saved practice choice and return feedback for that question only.", request=CheckPracticeAnswerSerializer, responses={200: schema_serializer("PracticeAnswerFeedback", {"question_id": serializers.UUIDField(required=False), "is_correct": serializers.BooleanField(required=False), "feedback": serializers.CharField(required=False, allow_blank=True), "explanation": serializers.CharField(required=False, allow_blank=True), "correct_option_id": serializers.UUIDField(required=False, allow_null=True)})})
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def check_answer(request, attempt_id, question_id):
@@ -78,6 +80,7 @@ def check_answer(request, attempt_id, question_id):
     return Response(feedback)
 
 
+@documented(operation_id="exam_attempt_begin", description="Start an authenticated student's attempt for a published exam.", request=None, responses={201: schema_serializer("AttemptSession", {"id": serializers.UUIDField(), "mode": serializers.CharField(), "exam_title": serializers.CharField(), "status": serializers.CharField(), "started_at": serializers.DateTimeField(), "deadline_at": serializers.DateTimeField(allow_null=True), "submitted_at": serializers.DateTimeField(allow_null=True), "questions": serializers.ListField(child=serializers.JSONField())})})
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def begin(request, exam_id):
@@ -89,12 +92,14 @@ def begin(request, exam_id):
     return Response(attempt_payload(attempt), status=status.HTTP_201_CREATED)
 
 
+@documented(operation_id="attempt_retrieve", description="Retrieve the authenticated student's own attempt and public question snapshots.", request=None, responses={200: schema_serializer("AttemptDetail", {"id": serializers.UUIDField(), "mode": serializers.CharField(), "exam_title": serializers.CharField(), "status": serializers.CharField(), "started_at": serializers.DateTimeField(), "deadline_at": serializers.DateTimeField(allow_null=True), "submitted_at": serializers.DateTimeField(allow_null=True), "questions": serializers.ListField(child=serializers.JSONField())})})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def detail(request, attempt_id):
     return Response(attempt_payload(student_attempt(attempt_id, request.user)))
 
 
+@documented(operation_id="attempt_response_save", description="Save the authenticated student's response to one question in an active attempt.", request=SaveResponseSerializer, responses={200: schema_serializer("AttemptResponseSaved", {"saved_at": serializers.DateTimeField()})})
 @api_view(["PUT"])
 @permission_classes([IsAuthenticated])
 def save(request, attempt_id, question_id):
@@ -109,6 +114,7 @@ def save(request, attempt_id, question_id):
     return Response({"saved_at": saved.saved_at.isoformat()})
 
 
+@documented(operation_id="attempt_submit", description="Submit an active attempt and return its result resource URL.", request=None, responses={200: schema_serializer("AttemptSubmitted", {"id": serializers.UUIDField(), "status": serializers.CharField(), "result_url": serializers.CharField()})})
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def submit(request, attempt_id):
@@ -119,6 +125,7 @@ def submit(request, attempt_id):
     return Response({"id": str(attempt.id), "status": attempt.state, "result_url": f"/api/v1/attempts/{attempt.id}/result/"})
 
 
+@documented(operation_id="attempt_result_retrieve", description="Retrieve marks and released feedback for the authenticated student's submitted attempt.", request=None, responses={200: schema_serializer("AttemptResult", {"attempt_id": serializers.UUIDField(), "exam_title": serializers.CharField(), "status": serializers.CharField(), "scored_marks": serializers.CharField(), "scored_possible_marks": serializers.CharField(), "ungraded_possible_marks": serializers.CharField(), "final_percentage": serializers.CharField(allow_null=True), "items": serializers.ListField(child=serializers.JSONField()), "practice_summary": serializers.JSONField(required=False)})})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def result(request, attempt_id):
@@ -158,6 +165,7 @@ def result(request, attempt_id):
     return Response(payload)
 
 
+@documented(operation_id="practice_session_retry", description="Create a retry practice session from missed questions in the student's original session.", request=None, responses={201: schema_serializer("PracticeRetrySession", {"id": serializers.UUIDField(), "mode": serializers.CharField(), "exam_title": serializers.CharField(), "status": serializers.CharField(), "started_at": serializers.DateTimeField(), "deadline_at": serializers.DateTimeField(allow_null=True), "submitted_at": serializers.DateTimeField(allow_null=True), "questions": serializers.ListField(child=serializers.JSONField())})})
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def practice_retry(request, attempt_id):
@@ -171,12 +179,14 @@ def practice_retry(request, attempt_id):
 
 
 
+@documented(operation_id="student_performance_retrieve", description="Return the authenticated student's aggregate performance summary.", request=None, responses={200: serializers.JSONField()})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def student_performance(request):
     return Response(performance(request.user))
 
 
+@documented(operation_id="student_attempt_history", description="List the authenticated student's most recent exam and practice attempts.", request=None, responses={200: schema_serializer("AttemptHistoryItem", {"id": serializers.UUIDField(), "mode": serializers.CharField(), "exam_title": serializers.CharField(), "status": serializers.CharField(), "final_percentage": serializers.CharField(allow_null=True), "started_at": serializers.DateTimeField(), "deadline_at": serializers.DateTimeField(allow_null=True), "submitted_at": serializers.DateTimeField(allow_null=True)}, many=True)})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def history(request):
@@ -206,12 +216,14 @@ def history(request):
     ])
 
 
+@documented(operation_id="practice_catalogue_list", description="List the available units and the maximum question count for a practice session.", request=None, responses={200: schema_serializer("PracticeCatalogue", {"units": serializers.ListField(child=serializers.JSONField()), "max_count": serializers.IntegerField()})})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def practice_catalogue(request):
     return Response({"units": catalogue(), "max_count": MAX_COUNT})
 
 
+@documented(operation_id="practice_session_create", description="Create a practice session for a unit, optional topic, and requested question count.", request=PracticeSerializer, responses={201: schema_serializer("PracticeSessionCreated", {"id": serializers.UUIDField(), "mode": serializers.CharField(), "exam_title": serializers.CharField(), "status": serializers.CharField(), "started_at": serializers.DateTimeField(), "deadline_at": serializers.DateTimeField(allow_null=True), "submitted_at": serializers.DateTimeField(allow_null=True), "questions": serializers.ListField(child=serializers.JSONField())})})
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def practice_start(request):

@@ -6,6 +6,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.common.openapi import documented, schema_serializer
 from apps.exams.models import ExamQuestion, ExamTemplate, ExamVersion
 from apps.exams.views import ExamListSerializer
 from apps.question_generation.validation import normalize
@@ -43,6 +44,7 @@ def usable(revision):
             and sum(row.max_marks for row in criteria) == revision.max_marks)
 
 
+@documented(operation_id="staff_exam_units_list", description="List units that contain published, usable question revisions available for exam assembly.", request=None, responses={200: schema_serializer("StaffExamUnit", {"id": serializers.UUIDField(), "title": serializers.CharField()}, many=True)})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def units(request):
@@ -55,6 +57,7 @@ def units(request):
     return Response([{"id": str(pk), "title": title} for pk, title in rows])
 
 
+@documented(operation_id="staff_exam_unit_questions", description="List usable published question revisions for one unit without exposing answer keys or rubrics.", request=None, responses={200: schema_serializer("StaffExamQuestion", {"id": serializers.UUIDField(), "topic": serializers.CharField(), "prompt": serializers.CharField(), "marks": serializers.CharField(), "kind": serializers.CharField(), "options": serializers.ListField(child=serializers.CharField())}, many=True)})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def questions(request, unit_id):
@@ -89,6 +92,7 @@ def assemble(*, unit_id, title, revision_ids, duration_minutes, **settings):
     return version
 
 
+@documented(operation_id="staff_exam_publish", description="Create and publish an exam version from distinct, currently published question revisions.", request=ExamDraft, responses={201: ExamListSerializer})
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def publish(request):

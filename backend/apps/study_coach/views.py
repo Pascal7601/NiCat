@@ -1,10 +1,13 @@
 """Student-only follow-up endpoints; no staff-only drafts exposed via API."""
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
+from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
+
+from apps.common.openapi import documented, documented_methods, schema_serializer
 
 from .models import TutorFollowUp
 from .services import (
@@ -24,6 +27,10 @@ class FollowUpThrottle(ScopedRateThrottle):
     scope = "coach_followups"
 
 
+@documented_methods(
+    get={"operation_id": "study_coach_followups_list", "description": "List the authenticated student's follow-up history and remaining daily allowance for a released question.", "request": None, "responses": {200: schema_serializer("StudentFollowUpHistory", {"remaining_today": serializers.IntegerField(), "daily_limit": serializers.IntegerField(), "items": serializers.ListField(child=serializers.JSONField())})}},
+    post={"operation_id": "study_coach_followup_create", "description": "Submit a follow-up question about a released question for academic review; no answer is published by this request.", "request": schema_serializer("StudentFollowUpCreateRequest", {"question": serializers.CharField(min_length=12, max_length=500)}), "responses": {201: schema_serializer("StudentFollowUpCreated", {"id": serializers.UUIDField(), "status": serializers.CharField(), "review_required": serializers.BooleanField(), "message": serializers.CharField(), "remaining_today": serializers.IntegerField()})}},
+)
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 @throttle_classes([FollowUpThrottle])
@@ -73,6 +80,7 @@ def followups(request, attempt_id, question_id):
     })
 
 
+@documented(operation_id="study_coach_recommendations_list", description="Return study recommendations for the authenticated student when the recommendations feature is enabled.", request=None, responses={200: serializers.JSONField()})
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def recommendations(request):
