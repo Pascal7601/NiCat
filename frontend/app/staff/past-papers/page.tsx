@@ -760,7 +760,7 @@ export default function PastPaperReviewPage() {
                             </>}
                         </div>
                     )}
-                    {form.state === "verified" && (
+                    {form.state === "verified" && (tools.past_papers_request_variations || tools.past_papers_external_authorization) && (
                         <div
                             style={{
                                 borderTop: "1px solid var(--border,#ddd)",
