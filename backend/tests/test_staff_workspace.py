@@ -163,5 +163,57 @@ def test_permissions_limit_overview_counts(users):
     with override_settings(NICAT_STAFF_WORKSPACE_ENABLED=True):
         data = as_user(editor).get(f"{BASE}/overview/")
         assert data.status_code == 200
+        assert data.data["current_user_id"] == str(editor.pk)
         assert data.data["permissions"]["sources"] is True
         assert "contributions_pending" not in data.data["counts"]
+
+
+@pytest.mark.django_db
+def test_overview_action_capabilities_match_fine_grained_staff_permissions(users):
+    _, _, editor, rights, academic, *_ = users
+    with override_settings(
+        NICAT_STAFF_WORKSPACE_ENABLED=True,
+        NICAT_PAST_PAPERS_ENABLED=True,
+        NICAT_QUESTION_GENERATION_ENABLED=True,
+    ):
+        grant(rights, "past_papers", "extract_paper_questions")
+        grant(rights, "question_generation", "request_question_generation",
+              "approve_external_question_ai")
+        grant(academic, "past_papers", "verify_paper_questions",
+              "review_paper_variations")
+        grant(academic, "question_generation", "review_question_candidate",
+              "import_question_candidate")
+        grant(academic, "questions", "add_question", "add_questionrevision",
+              "change_questionrevision")
+
+        rights_tools = as_user(rights).get(f"{BASE}/overview/").data["tools"]
+        academic_tools = as_user(academic).get(f"{BASE}/overview/").data["tools"]
+        editor_tools = as_user(editor).get(f"{BASE}/overview/").data["tools"]
+
+        assert rights_tools["contribution_rights_review"] is True
+        assert rights_tools["contribution_rights_edit"] is True
+        assert rights_tools["contribution_content_review"] is False
+        assert rights_tools["contribution_content_edit"] is False
+        assert rights_tools["past_papers_extract"] is True
+        assert rights_tools["past_papers_verify"] is False
+        assert rights_tools["past_papers_review_variations"] is False
+        assert rights_tools["question_generation_request"] is True
+        assert rights_tools["question_generation_review"] is False
+        assert rights_tools["question_generation_import"] is False
+        assert rights_tools["question_generation_external_authorization"] is True
+
+        assert academic_tools["contribution_rights_review"] is False
+        assert academic_tools["contribution_content_review"] is True
+        assert academic_tools["contribution_content_edit"] is True
+        assert academic_tools["past_papers_extract"] is False
+        assert academic_tools["past_papers_verify"] is True
+        assert academic_tools["past_papers_review_variations"] is True
+        assert academic_tools["question_generation_request"] is False
+        assert academic_tools["question_generation_review"] is True
+        assert academic_tools["question_generation_import"] is True
+        assert academic_tools["question_generation_external_authorization"] is False
+
+        assert editor_tools["contribution_rights_review"] is False
+        assert editor_tools["contribution_content_review"] is False
+        assert editor_tools["past_papers_extract"] is False
+        assert editor_tools["question_generation_review"] is False

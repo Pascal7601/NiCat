@@ -2,6 +2,7 @@
 
 import {useCallback, useEffect, useState, type FormEvent} from 'react';
 import StaffFrame from '@/components/staff/StaffFrame';
+import {useOverview} from '@/components/staff/StaffAccessGate';
 import {clientRequest} from '@/lib/client';
 import styles from './question-generation.module.css';
 
@@ -17,6 +18,7 @@ const post=<T,>(p:string,data:unknown)=>clientRequest<T>(`${ROOT}${p}`,{method:'
 const errText=(e:unknown)=>e instanceof Error?e.message:'Request failed';
 
 export default function QuestionGenerator(){
+  const {tools}=useOverview();
   const [sources,setSources]=useState<Source[]>([]);
   const [topics,setTopics]=useState<Topic[]>([]);
   const [provider,setProvider]=useState('mock');
@@ -124,7 +126,7 @@ export default function QuestionGenerator(){
           <p className="muted tiny">Jobs run outside the web request via <code>nicat_process_question_jobs</code>. Nothing here automatically becomes an exam question.</p>
         </form>
       </section>
-      {chosen&&provider!=='mock'&&<section className="card" style={{padding:24}}><h2>External AI data-rights review</h2><p className="muted tiny">A separate authorized staff member must record approval for this specific document before it is submitted to a remote model. This requires a vendor/data-protection assessment and appropriate rights.</p>
+      {chosen&&provider!=='mock'&&tools.question_generation_external_authorization&&<section className="card" style={{padding:24}}><h2>External AI data-rights review</h2><p className="muted tiny">A separate authorized staff member must record approval for this specific document before it is submitted to a remote model. This requires a vendor/data-protection assessment and appropriate rights.</p>
         <label>Rights assessment rationale<textarea className="field" rows={3} value={rightsNote} onChange={e=>setRightsNote(e.target.value)}/></label>
         <div className={styles.actions}><button type="button" className="button ghost" disabled={busy||rightsNote.length<40} onClick={()=>void run(()=>post('external-authorizations/',{document_id:doc,rationale:rightsNote,revoke:false}),'External-processing authorization recorded.')}>Authorize for configured provider</button><button type="button" className="button ghost" disabled={busy||rightsNote.length<40} onClick={()=>void run(()=>post('external-authorizations/',{document_id:doc,rationale:rightsNote,revoke:true}),'External-processing authorization revoked.')}>Revoke</button></div>
       </section>}
@@ -143,15 +145,15 @@ export default function QuestionGenerator(){
           <blockquote>{c.evidence_quote}</blockquote>
           <p className="muted tiny">{c.bank_revision_id?`Imported revision: ${c.bank_revision_id}`:'Private candidate. Source rights and independent reviewer checks apply.'}</p>
           <div className={styles.actions}>
-            {c.state==='draft'&&<button className="button ghost" type="button" onClick={()=>edit(c)}>Edit candidate</button>}
-            {c.state==='draft'&&<button className="button ghost" type="button" disabled={busy||note.trim().length<25} onClick={()=>void candidateAction(c,'reject')}>Reject</button>}
-            {c.state==='draft'&&<button className="button" type="button" disabled={busy||note.trim().length<25||c.validation_errors.length>0} onClick={()=>void candidateAction(c,'approve')}>Approve</button>}
-            {c.state==='approved'&&<button className="button" type="button" disabled={busy} onClick={()=>void candidateAction(c,'import')}>Import MCQ to Question Bank</button>}
+            {c.state==='draft'&&tools.question_generation_review&&<button className="button ghost" type="button" onClick={()=>edit(c)}>Edit candidate</button>}
+            {c.state==='draft'&&tools.question_generation_review&&<button className="button ghost" type="button" disabled={busy||note.trim().length<25} onClick={()=>void candidateAction(c,'reject')}>Reject</button>}
+            {c.state==='draft'&&tools.question_generation_review&&<button className="button" type="button" disabled={busy||note.trim().length<25||c.validation_errors.length>0} onClick={()=>void candidateAction(c,'approve')}>Approve</button>}
+            {c.state==='approved'&&tools.question_generation_import&&<button className="button" type="button" disabled={busy} onClick={()=>void candidateAction(c,'import')}>Import MCQ to Question Bank</button>}
           </div>
         </article>)}
-        <label>Academic review rationale (25+ characters)<textarea className="field" rows={3} value={note} onChange={e=>setNote(e.target.value)} placeholder="Document why the candidate is correct and syllabus aligned..."/></label>
+        {tools.question_generation_review&&<label>Academic review rationale (25+ characters)<textarea className="field" rows={3} value={note} onChange={e=>setNote(e.target.value)} placeholder="Document why the candidate is correct and syllabus aligned..."/></label>}
       </section>}
-      {editing&&<section className="card" style={{padding:24}}><h2>Edit draft candidate</h2><div className={styles.form}>
+      {editing&&tools.question_generation_review&&<section className="card" style={{padding:24}}><h2>Edit draft candidate</h2><div className={styles.form}>
         <label>Question prompt<textarea rows={4} className="field" value={editing.prompt} onChange={e=>setEditing({...editing,prompt:e.target.value})}/></label>
         <label>Explanation<textarea rows={4} className="field" value={editing.explanation} onChange={e=>setEditing({...editing,explanation:e.target.value})}/></label>
         <label>Evidence quote copied from source<textarea rows={3} className="field" value={editing.evidence_quote} onChange={e=>setEditing({...editing,evidence_quote:e.target.value})}/></label>

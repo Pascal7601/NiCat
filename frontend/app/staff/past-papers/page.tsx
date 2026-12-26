@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import StaffFrame from "@/components/staff/StaffFrame";
+import { useOverview } from "@/components/staff/StaffAccessGate";
 import { clientRequest } from "@/lib/client";
 
 type Paper = {
@@ -73,6 +74,7 @@ const errorText = (error: unknown) =>
 const reasonOK = (reason: string) => reason.trim().length >= 25;
 
 export default function PastPaperReviewPage() {
+    const { tools } = useOverview();
     const [papers, setPapers] = useState<Paper[]>([]);
     const [topics, setTopics] = useState<Topic[]>([]);
     const [unitIds, setUnitIds] = useState<Record<string, string>>({});
@@ -379,7 +381,7 @@ export default function PastPaperReviewPage() {
                                 ? "declared, subject to independent review"
                                 : "not granted"}
                         </p>
-                        <button
+                        {tools.past_papers_extract && <button
                             type="button"
                             className="button ghost"
                             disabled={busy || questions.length > 0}
@@ -395,7 +397,7 @@ export default function PastPaperReviewPage() {
                             }
                         >
                             Suggest question boundaries from OCR
-                        </button>
+                        </button>}
                     </>
                 )}
             </section>
@@ -514,7 +516,7 @@ export default function PastPaperReviewPage() {
                                 </button>
                             ))
                         )}
-                        <div
+                        {tools.past_papers_extract && <div
                             style={{
                                 marginTop: 20,
                                 borderTop: "1px solid var(--border,#ddd)",
@@ -555,7 +557,7 @@ export default function PastPaperReviewPage() {
                             >
                                 Add unverified question
                             </button>
-                        </div>
+                        </div>}
                         {events.length > 0 && (
                             <>
                                 <h3 style={{ marginTop: 20 }}>Audit history</h3>
@@ -609,7 +611,7 @@ export default function PastPaperReviewPage() {
                                 min={1}
                                 max={paper.page_count}
                                 value={form.page_number ?? ""}
-                                disabled={form.state !== "draft"}
+                                disabled={!tools.past_papers_extract || form.state !== "draft"}
                                 onChange={(e) =>
                                     setForm({
                                         ...form,
@@ -627,7 +629,7 @@ export default function PastPaperReviewPage() {
                                 min="0.5"
                                 max="100"
                                 value={form.marks ?? ""}
-                                disabled={form.state !== "draft"}
+                                disabled={!tools.past_papers_extract || form.state !== "draft"}
                                 onChange={(e) =>
                                     setForm({
                                         ...form,
@@ -641,7 +643,7 @@ export default function PastPaperReviewPage() {
                             <select
                                 className="field"
                                 value={form.topic_id ?? ""}
-                                disabled={form.state !== "draft"}
+                                disabled={!tools.past_papers_extract || form.state !== "draft"}
                                 onChange={(e) =>
                                     setForm({
                                         ...form,
@@ -674,7 +676,7 @@ export default function PastPaperReviewPage() {
                             className="field"
                             rows={5}
                             value={form.corrected_text}
-                            disabled={form.state !== "draft"}
+                            disabled={!tools.past_papers_extract || form.state !== "draft"}
                             onChange={(e) =>
                                 setForm({
                                     ...form,
@@ -690,7 +692,7 @@ export default function PastPaperReviewPage() {
                             className="field"
                             rows={5}
                             value={form.verified_answer_context}
-                            disabled={form.state !== "draft"}
+                            disabled={!tools.past_papers_extract || form.state !== "draft"}
                             onChange={(e) =>
                                 setForm({
                                     ...form,
@@ -719,7 +721,7 @@ export default function PastPaperReviewPage() {
                                 marginTop: 12,
                             }}
                         >
-                            <button
+                            {tools.past_papers_extract && <button
                                 type="button"
                                 className="button ghost"
                                 disabled={
@@ -731,32 +733,34 @@ export default function PastPaperReviewPage() {
                                 onClick={() => void saveCorrection()}
                             >
                                 Save OCR correction
-                            </button>
-                            <button
-                                type="button"
-                                className="button"
-                                disabled={
-                                    busy ||
-                                    !reasonOK(reason) ||
-                                    !compared ||
-                                    !active?.page_number ||
-                                    !active?.topic_id
-                                }
-                                onClick={() => void decideQuestion("verify")}
-                            >
-                                Verify against original PDF
-                            </button>
-                            <button
-                                type="button"
-                                className="button ghost"
-                                disabled={busy || !reasonOK(reason)}
-                                onClick={() => void decideQuestion("reject")}
-                            >
-                                Reject extraction
-                            </button>
+                            </button>}
+                            {tools.past_papers_verify && <>
+                                <button
+                                    type="button"
+                                    className="button"
+                                    disabled={
+                                        busy ||
+                                        !reasonOK(reason) ||
+                                        !compared ||
+                                        !active?.page_number ||
+                                        !active?.topic_id
+                                    }
+                                    onClick={() => void decideQuestion("verify")}
+                                >
+                                    Verify against original PDF
+                                </button>
+                                <button
+                                    type="button"
+                                    className="button ghost"
+                                    disabled={busy || !reasonOK(reason)}
+                                    onClick={() => void decideQuestion("reject")}
+                                >
+                                    Reject extraction
+                                </button>
+                            </>}
                         </div>
                     )}
-                    {form.state === "verified" && (
+                    {form.state === "verified" && (tools.past_papers_request_variations || tools.past_papers_external_authorization) && (
                         <div
                             style={{
                                 borderTop: "1px solid var(--border,#ddd)",
@@ -764,6 +768,7 @@ export default function PastPaperReviewPage() {
                                 paddingTop: 14,
                             }}
                         >
+                            {tools.past_papers_request_variations && <>
                             <h3>Generate new practice variations</h3>
                             <p className="muted tiny">
                                 Only from a verified question AND verified
@@ -844,7 +849,8 @@ export default function PastPaperReviewPage() {
                             >
                                 Queue private variations
                             </button>
-                            {provider !== "mock" && (
+                            </>}
+                            {provider !== "mock" && tools.past_papers_external_authorization && (
                                 <div style={{ marginTop: 16 }}>
                                     <h4>
                                         Independent external-provider
@@ -1016,7 +1022,7 @@ export default function PastPaperReviewPage() {
                                                     )}
                                                 </p>
                                             )}
-                                            {c.state === "draft" && (
+                                            {c.state === "draft" && tools.past_papers_review_variations && (
                                                 <div
                                                     style={{
                                                         display: "flex",

@@ -23,6 +23,7 @@ export type StaffPermissions = Record<
   boolean
 >;
 type Overview = {
+  current_user_id: string;
   permissions: StaffPermissions;
   counts: Record<string, number>;
   tools: Record<string, boolean>;
@@ -30,6 +31,7 @@ type Overview = {
 };
 
 const destinations: Record<string, keyof StaffPermissions> = {
+  '/review': 'marking',
   '/staff/sources': 'sources',
   '/staff/exams': 'exams',
   '/staff/questions': 'questions',
