@@ -13,7 +13,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from apps.academics.models import CurriculumUnit, CurriculumVersion, Programme, Unit
 from apps.question_generation.models import GeneratedQuestionCandidate, QuestionGenerationJob
 
-from .models import DocumentSubmission
+from .models import DocumentReviewEvent, DocumentSubmission
 from .serializers import DocumentSubmitSerializer, StudentDocumentSerializer
 from .services import (
     IntakeConflict,
@@ -83,7 +83,15 @@ def student_documents(request):
         )
         items = (DocumentSubmission.objects.filter(student=request.user)
                  .select_related("unit", "programme").defer("extracted_text")
-                 .prefetch_related(Prefetch("question_generation_jobs", queryset=jobs))[:50])
+                 .prefetch_related(
+                     Prefetch("question_generation_jobs", queryset=jobs),
+                     Prefetch(
+                         "events",
+                         queryset=DocumentReviewEvent.objects.filter(action="reject").only(
+                             "document_id", "action", "rationale", "created_at"
+                         ),
+                     ),
+                 )[:50])
         return Response({"items": StudentDocumentSerializer(items, many=True).data})
     serializer = DocumentSubmitSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
