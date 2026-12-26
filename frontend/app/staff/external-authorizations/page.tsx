@@ -151,7 +151,7 @@ export default function ExternalAIAuthorsPage() {
                         {item.external_authorized
                           ? 'Authorized for the current provider and source revision.'
                           : item.can_revoke
-                            ? 'An earlier authorization is active but does not match the current provider/source revision.'
+                            ? 'An authorization record is active. Revalidate its scope before relying on it; revoke it if the scope has changed.'
                             : 'No current vendor authorization.'}
                       </p>
                     </div>
