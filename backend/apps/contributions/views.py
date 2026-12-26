@@ -7,16 +7,14 @@ from rest_framework.decorators import api_view, parser_classes, permission_class
 from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-
-from apps.common.openapi import documented, documented_methods, schema_serializer
 from rest_framework.throttling import ScopedRateThrottle
 
 from apps.academics.models import Unit
+from apps.common.openapi import documented, documented_methods, schema_serializer
 
 from .models import Contribution
 from .serializers import StudentContributionSerializer, SubmitContributionSerializer
 from .services import ContributionConflict, ContributionQuotaExceeded, submit, withdraw
-
 
 class ContributionThrottle(ScopedRateThrottle):
     scope = "contribution_submissions"

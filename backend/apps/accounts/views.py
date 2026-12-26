@@ -1,17 +1,16 @@
 """JWT API endpoints; separate session-authenticated Django admin remains unchanged."""
 from rest_framework import status
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 
 from apps.common.openapi import documented
-from rest_framework.throttling import AnonRateThrottle
-from rest_framework_simplejwt.exceptions import TokenError
-from rest_framework_simplejwt.tokens import RefreshToken
 
 from .serializers import LogoutSerializer, ProfileSerializer, RegisterSerializer
-
 
 class RegistrationThrottle(AnonRateThrottle):
     scope = "auth_register"

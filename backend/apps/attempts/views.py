@@ -7,9 +7,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.common.openapi import documented, schema_serializer
-
 from apps.analytics.services import FINAL_SCORE, performance
+from apps.common.openapi import documented, schema_serializer
 from apps.exams.models import ExamVersion
 
 from .models import Attempt, AttemptQuestion, Grade, StudentResponse
@@ -23,7 +22,6 @@ from .services import (
     start_attempt,
     submit_attempt,
 )
-
 
 def safe_error(exc):
     if isinstance(exc, (Attempt.DoesNotExist, AttemptQuestion.DoesNotExist)):

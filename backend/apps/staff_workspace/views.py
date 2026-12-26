@@ -12,10 +12,9 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.common.openapi import documented, documented_methods, schema_serializer
-
 from apps.academics.models import Topic, Unit
 from apps.attempts.models import GradeItem
+from apps.common.openapi import documented, documented_methods, schema_serializer
 from apps.contributions.models import Contribution
 from apps.contributions.services import (
     ContributionConflict,
@@ -59,7 +58,6 @@ from .serializers import (
     TutorDraftEditSerializer,
 )
 from .services import StaffConflict, decide_rights, require_staff, workspace_permissions
-
 
 def _enabled():
     return bool(getattr(settings, "NICAT_STAFF_WORKSPACE_ENABLED", False))

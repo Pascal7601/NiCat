@@ -10,15 +10,13 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.common.openapi import documented, schema_serializer
-
 from apps.academics.models import CurriculumUnit, Programme, Topic, Unit
+from apps.common.openapi import documented, schema_serializer
 from apps.questions.models import QuestionRevision
 from apps.resources.models import SourceDocument
 from apps.study_tutor.models import SourceExcerpt, TutorExplanation
 
 from .services import require_staff
-
 
 class QuestionSearchSerializer(serializers.Serializer):
     search = serializers.CharField(required=False, allow_blank=True, max_length=120, trim_whitespace=True)

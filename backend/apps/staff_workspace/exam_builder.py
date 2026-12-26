@@ -4,10 +4,9 @@ from django.db import transaction
 from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
-
-from apps.common.openapi import documented, schema_serializer
 from rest_framework.response import Response
 
+from apps.common.openapi import documented, schema_serializer
 from apps.exams.models import ExamQuestion, ExamTemplate, ExamVersion
 from apps.exams.views import ExamListSerializer
 from apps.question_generation.validation import normalize
@@ -16,7 +15,6 @@ from apps.questions.models import QuestionRevision
 
 from .services import EXAM_PERMISSIONS
 from .views import _guard
-
 
 class ExamDraft(serializers.Serializer):
     title = serializers.CharField(max_length=255)

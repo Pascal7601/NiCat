@@ -6,17 +6,15 @@ from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-
-from apps.common.openapi import documented_methods
 from rest_framework.throttling import UserRateThrottle
 
 from apps.attempts.models import GradeItem
 from apps.attempts.review_services import GradingConflict, require_reviewer
+from apps.common.openapi import documented_methods
 
 from .models import AIMarkingSuggestion
 from .provider import AIProviderError
 from .services import proposal_payload, propose_written_mark
-
 
 class AIMarkingThrottle(UserRateThrottle):
     scope = "ai_marking"

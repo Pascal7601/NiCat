@@ -8,11 +8,10 @@ from rest_framework.decorators import api_view, parser_classes, permission_class
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-
-from apps.common.openapi import documented, documented_methods, schema_serializer
 from rest_framework.throttling import ScopedRateThrottle
 
 from apps.academics.models import CurriculumUnit, CurriculumVersion, Programme, Unit
+from apps.common.openapi import documented, documented_methods, schema_serializer
 from apps.question_generation.models import GeneratedQuestionCandidate, QuestionGenerationJob
 
 from .models import DocumentReviewEvent, DocumentSubmission
@@ -27,7 +26,6 @@ from .services import (
     upload_provider,
     withdraw_document,
 )
-
 
 class DocumentUploadSchemaSerializer(DocumentSubmitSerializer):
     """Multipart request contract; the binary file is read from request.FILES."""

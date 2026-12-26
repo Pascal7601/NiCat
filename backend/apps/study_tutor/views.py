@@ -6,16 +6,14 @@ from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-
-from apps.common.openapi import documented, schema_serializer
 from rest_framework.throttling import ScopedRateThrottle
 
 from apps.attempts.models import Attempt, AttemptQuestion, GradeItem
+from apps.common.openapi import documented, schema_serializer
 from apps.questions.models import QuestionRevision
 
 from .provider import TutorProviderError
 from .services import TutorConflict, make_draft, require_academic_reviewer, student_payload
-
 
 class DraftThrottle(ScopedRateThrottle):
     scope = "tutor_drafts"

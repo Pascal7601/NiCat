@@ -11,9 +11,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.common.openapi import documented, documented_methods, schema_serializer
-
 from apps.academics.models import Topic
+from apps.common.openapi import documented, documented_methods, schema_serializer
 from apps.document_intake.models import DocumentSubmission
 
 from .models import ExternalSourceAuthorization, GeneratedQuestionCandidate, QuestionGenerationJob
@@ -30,7 +29,6 @@ from .services import (
     review_version,
     valid_source,
 )
-
 
 def gate():
     if not getattr(settings, 'NICAT_QUESTION_GENERATION_ENABLED', False):

@@ -12,9 +12,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.common.openapi import documented, documented_methods, schema_serializer
-
 from apps.academics.models import Topic
+from apps.common.openapi import documented, documented_methods, schema_serializer
 from apps.document_intake.bitmap import write_png
 from apps.document_intake.models import DocumentSubmission
 from apps.document_intake.storage import private_path
@@ -32,7 +31,6 @@ from .services import (
     review_variation,
     update_question,
 )
-
 
 def _enabled():
     if not getattr(settings, "NICAT_PAST_PAPERS_ENABLED", False):

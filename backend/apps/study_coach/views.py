@@ -5,9 +5,9 @@ from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 
 from apps.common.openapi import documented, documented_methods, schema_serializer
-from rest_framework.throttling import ScopedRateThrottle
 
 from .models import TutorFollowUp
 from .services import (
@@ -21,7 +21,6 @@ from .services import (
     student_followup_payload,
     validate_question,
 )
-
 
 class FollowUpThrottle(ScopedRateThrottle):
     scope = "coach_followups"
