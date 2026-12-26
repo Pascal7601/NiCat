@@ -163,7 +163,6 @@ def test_repeated_active_generation_request_does_not_create_duplicate_job(verifi
 
 
 @pytest.mark.django_db
-@pytest.mark.django_db
 def test_external_authorization_only_reviewer_gets_minimal_eligible_document_list(verified):
     owner, outsider, rights, academic, requester, reviewer, doc, topic, root = verified
     cfg = dict(
